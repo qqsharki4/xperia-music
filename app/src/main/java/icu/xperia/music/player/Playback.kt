@@ -74,6 +74,9 @@ object Playback {
         }
     }
 
+    /** Только для демо-режима: где стоит ползунок, когда плеер на самом деле молчит. */
+    var demoPosition: Long? = null
+
     val MediaItem.track: Track? get() = localConfiguration?.tag as? Track
 
     private fun item(t: Track) = MediaItem.Builder()

@@ -4,7 +4,6 @@ import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,25 +15,21 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -53,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import icu.xperia.music.tg.Accounts
 import icu.xperia.music.tg.Chats
@@ -69,7 +63,7 @@ import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
 /** «Моя музыка где»: один или несколько чатов. Поиск по названию, по ID и по наличию музыки. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ChatPicker(first: Boolean, onDone: () -> Unit) {
     BackHandler(!first, onDone)
@@ -125,64 +119,53 @@ fun ChatPicker(first: Boolean, onDone: () -> Unit) {
         },
     ) { padding ->
         Column(Modifier.padding(padding).imePadding()) {
-            OutlinedTextField(
-                query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Название или ID чата") }, singleLine = true, shape = RoundedCornerShape(28.dp),
-                trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, "Очистить") } },
-            )
-            Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-                FilterChip(!onlyMusic, { onlyMusic = false }, { Text("Все чаты") })
-                FilterChip(onlyMusic, { onlyMusic = true }, { Text("Где есть музыка") })
+            SearchField(query, "Название или ID чата", Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { query = it }
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp)) {
+                Pill("Все чаты", !onlyMusic) { onlyMusic = false }
+                Pill("Где есть музыка", onlyMusic) { onlyMusic = true }
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp))
             error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
             LazyColumn(Modifier.fillMaxSize()) {
-                if (picked.isNotEmpty()) item { Header(if (account.chats.size > 1) "Выбрано. Звезда: сюда добавляются новые треки" else "Выбрано") }
-                items(picked, key = { "p${it.id}" }) { c ->
-                    ListItem(
-                        headlineContent = { Text(c.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = { MusicCount(c.id, "", counts, limit) },
-                        leadingContent = { Checkbox(true, null) },
-                        trailingContent = {
-                            if (account.chats.size > 1) IconButton({ Accounts.update(account.id) { it.copy(targetId = c.id) } }) {
-                                val target = account.target?.id == c.id
-                                Icon(if (target) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Добавлять новые треки сюда",
-                                    tint = if (target) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                if (picked.isNotEmpty()) item {
+                    Heading("Выбрано")
+                    if (account.chats.size > 1) Text("В чат со звездой падают новые треки", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                itemsIndexed(picked, key = { _, m -> "p${m.id}" }) { i, m ->
+                    LaunchedCount(m.id, counts, limit)
+                    GroupRow(
+                        i, picked.size, m.title, musicLabel("", counts[m.id]), selected = true, onClick = { toggle(m) },
+                        leading = { Badge(Icons.Rounded.Check, color = MaterialTheme.colorScheme.primary, tint = MaterialTheme.colorScheme.onPrimary) },
+                        trailing = {
+                            if (account.chats.size > 1) IconButton({ Accounts.update(account.id) { it.copy(targetId = m.id) } }) {
+                                Icon(if (account.target?.id == m.id) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Добавлять новые треки сюда",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer)
                             }
                         },
-                        modifier = Modifier.clickable { toggle(c) },
                     )
                 }
-                if (picked.isNotEmpty() && shown.isNotEmpty()) item { Header("Остальные") }
+                if (picked.isNotEmpty() && shown.isNotEmpty()) item { Heading("Остальные") }
                 if (asId != null) item {
-                    ListItem(
-                        headlineContent = { Text("Добавить чат с ID $asId") },
-                        leadingContent = { Icon(Icons.Rounded.Tag, null) },
-                        modifier = Modifier.clickable {
-                            scope.launch {
-                                error = null
-                                guarded {
-                                    val c = Chats.byId(td, asId)
-                                    if (c.id !in selected) Accounts.toggleChat(account.id, c.asMusic())
-                                    query = ""
-                                }
+                    GroupRow(0, 1, "Добавить чат с ID $asId", "", leading = { Badge(Icons.Rounded.Tag) }, onClick = {
+                        scope.launch {
+                            error = null
+                            guarded {
+                                val found = Chats.byId(td, asId)
+                                if (found.id !in selected) Accounts.toggleChat(account.id, found.asMusic())
+                                query = ""
                             }
-                        },
-                    )
+                        }
+                    })
                 }
-                items(shown, key = { it.id }) { chat ->
+                itemsIndexed(shown, key = { _, chat -> chat.id }) { i, chat ->
                     val kind = when (val t = chat.type) {
                         is TdApi.ChatTypeSupergroup -> if (t.isChannel) "Канал" else "Группа"
                         is TdApi.ChatTypeBasicGroup -> "Группа"
                         else -> "Личный чат"
                     }
-                    ListItem(
-                        headlineContent = { Text(chat.asMusic().title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = { MusicCount(chat.id, kind, counts, limit) },
-                        leadingContent = { Avatar(chat) },
-                        trailingContent = { Checkbox(false, null) },
-                        modifier = Modifier.clickable { toggle(chat.asMusic()) },
-                    )
+                    LaunchedCount(chat.id, counts, limit)
+                    GroupRow(i, shown.size, chat.asMusic().title, musicLabel(kind, counts[chat.id]), leading = { Avatar(chat) }, onClick = { toggle(chat.asMusic()) })
                 }
                 if (!busy && shown.isEmpty() && picked.isEmpty() && asId == null) item { Text("Ничего не нашлось", Modifier.padding(16.dp)) }
             }
@@ -192,22 +175,20 @@ fun ChatPicker(first: Boolean, onDone: () -> Unit) {
 
 private fun TdApi.Chat.asMusic() = MusicChat(id, title.ifEmpty { "Без названия" })
 
-@Composable
-private fun Header(text: String) =
-    Text(text, Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+private fun musicLabel(kind: String, n: Int?): String {
+    val music = when (n) { null -> ""; 0 -> "музыки нет"; else -> plural(n, "трек", "трека", "треков") }
+    return listOf(kind, music).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { "…" }
+}
 
 /** Сколько треков в чате. Спрашиваем только для строк, на которых задержались при прокрутке. */
 @Composable
-private fun MusicCount(chatId: Long, prefix: String, counts: MutableMap<Long, Int>, limit: Semaphore) {
+private fun LaunchedCount(chatId: Long, counts: MutableMap<Long, Int>, limit: Semaphore) {
     val td = LocalTd.current
     LaunchedEffect(chatId) {
         if (chatId in counts) return@LaunchedEffect
         delay(400)
         limit.withPermit { runCatching { Chats.musicCount(td, chatId) }.onSuccess { counts[chatId] = it } }
     }
-    val n = counts[chatId]
-    val music = when (n) { null -> ""; 0 -> "музыки нет"; else -> "треков: $n" }
-    Text(listOf(prefix, music).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { "…" }, maxLines = 1)
 }
 
 @Composable

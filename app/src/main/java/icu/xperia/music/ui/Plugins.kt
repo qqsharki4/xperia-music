@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -100,13 +100,9 @@ fun PluginsScreen(onBack: () -> Unit) {
                         Text("Как написать свой и готовые примеры")
                     }
                 }
-                list.forEach { p ->
-                    ListItem(
-                        headlineContent = { Text(p.name) },
-                        supportingContent = { Text(p.description.ifEmpty { p.id }, maxLines = 2) },
-                        trailingContent = { Switch(p.enabled, { PluginHost.setEnabled(p.id, it) }) },
-                        modifier = Modifier.clickable { openId = p.id },
-                    )
+                list.forEachIndexed { i, p ->
+                    GroupRow(i, list.size, p.name, p.description.ifEmpty { p.id }, onClick = { openId = p.id }, leading = { Badge(Icons.Rounded.Extension) },
+                        trailing = { Switch(p.enabled, { PluginHost.setEnabled(p.id, it) }, Modifier.padding(end = 12.dp)) })
                 }
             }
         }

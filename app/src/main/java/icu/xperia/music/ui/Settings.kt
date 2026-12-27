@@ -1,13 +1,16 @@
 package icu.xperia.music.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -15,12 +18,12 @@ import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,7 +35,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import icu.xperia.music.BuildConfig
@@ -43,14 +48,9 @@ import icu.xperia.music.tg.human
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SettingsScreen() {
-    var screen by remember { mutableStateOf("") }
-    when (screen) {
-        "chat" -> return ChatPicker(first = false) { screen = "" }
-        "plugins" -> return PluginsScreen { screen = "" }
-        "proxy" -> return ProxyScreen { screen = "" }
-    }
+fun SettingsScreen(open: (String) -> Unit) {
     val td = LocalTd.current
     val account by Accounts.active.collectAsState()
     val accounts by Accounts.list.collectAsState()
@@ -61,28 +61,36 @@ fun SettingsScreen() {
     var cacheVersion by remember { mutableIntStateOf(0) }
     var cache by remember { mutableStateOf("считаю…") }
     LaunchedEffect(cacheVersion) {
-        runCatching { cache = "Занято ${td.send(TdApi.GetStorageStatisticsFast()).filesSize / 1_000_000} МБ. Это скачанные треки, они играют без сети" }
+        runCatching { cache = "Занято ${td.send(TdApi.GetStorageStatisticsFast()).filesSize / 1_000_000} МБ, играет без сети" }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Text("Настройки", Modifier.padding(16.dp), style = MaterialTheme.typography.headlineMedium)
-        accounts.forEach { a ->
-            ListItem(
-                headlineContent = { Text(a.label) },
-                supportingContent = { Text("api_id ${if (a.hasApi) a.apiId else "не указан"} · чатов с музыкой: ${a.chats.size}") },
-                leadingContent = { RadioButton(a.id == account.id, null) },
-                modifier = Modifier.clickable { Accounts.switchTo(a.id) },
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalBottom.current)) {
+        Text("Настройки", Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp), style = MaterialTheme.typography.displaySmall)
+        Heading("Аккаунты")
+        accounts.forEachIndexed { i, a ->
+            val on = a.id == account.id
+            GroupRow(
+                i, accounts.size + 1, a.label, "api_id ${if (a.hasApi) a.apiId else "не указан"} · ${plural(a.chats.size, "чат", "чата", "чатов")} с музыкой",
+                selected = on, onClick = { Accounts.switchTo(a.id) },
+                leading = {
+                    val c = MaterialTheme.colorScheme
+                    Box(Modifier.size(44.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(if (on) c.primary else c.secondaryContainer), Alignment.Center) {
+                        Text(a.label.take(1).uppercase(), color = if (on) c.onPrimary else c.onSecondaryContainer, style = MaterialTheme.typography.titleMedium)
+                    }
+                },
+                trailing = { if (on) Icon(Icons.Rounded.Check, "Выбран", Modifier.padding(end = 16.dp), MaterialTheme.colorScheme.onPrimaryContainer) },
             )
         }
-        Row("Добавить аккаунт", "Со своими ключами API, прокси и чатами", Icons.Rounded.PersonAdd) { Accounts.add() }
-        HorizontalDivider()
-        Row("Где моя музыка", account.chats.joinToString { it.title }, Icons.Rounded.LibraryMusic) { screen = "chat" }
-        Row("Бот для поиска", "@$bot", Icons.Rounded.SmartToy) { dialog = "bot" }
-        Row("Прокси", "Только для «${account.label}»", Icons.Rounded.VpnKey) { screen = "proxy" }
-        Row("Плагины", "Скробблеры и всё, что напишут на Python", Icons.Rounded.Extension) { screen = "plugins" }
-        Row("Очистить скачанное", cache, Icons.Rounded.CleaningServices) { dialog = "cache" }
-        Row("Выйти из аккаунта", account.label, Icons.AutoMirrored.Rounded.Logout) { dialog = "logout" }
-        Text("Версия ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.padding(16.dp),
+        Row(accounts.size, accounts.size + 1, "Добавить аккаунт", "Со своими ключами, прокси и чатами", Icons.Rounded.PersonAdd) { Accounts.add() }
+        Heading("Музыка")
+        Row(0, 3, "Где моя музыка", account.chats.joinToString { it.title }.ifEmpty { "Чаты не выбраны" }, Icons.Rounded.LibraryMusic) { open("chat") }
+        Row(1, 3, "Бот для поиска", "@$bot", Icons.Rounded.SmartToy) { dialog = "bot" }
+        Row(2, 3, "Плагины", "Скробблеры и всё, что напишут на Python", Icons.Rounded.Extension) { open("plugins") }
+        Heading("Связь и память")
+        Row(0, 3, "Прокси", "Только для «${account.label}»", Icons.Rounded.VpnKey) { open("proxy") }
+        Row(1, 3, "Очистить скачанное", cache, Icons.Rounded.CleaningServices) { dialog = "cache" }
+        Row(2, 3, "Выйти из аккаунта", account.label, Icons.AutoMirrored.Rounded.Logout) { dialog = "logout" }
+        Text("Xperia Music ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.padding(20.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
@@ -114,10 +122,8 @@ fun SettingsScreen() {
 }
 
 @Composable
-private fun Row(title: String, text: String, icon: ImageVector, onClick: () -> Unit) = ListItem(
-    headlineContent = { Text(title) }, supportingContent = { Text(text) }, leadingContent = { Icon(icon, null) },
-    modifier = Modifier.clickable(onClick = onClick),
-)
+private fun Row(index: Int, count: Int, title: String, text: String, icon: ImageVector, onClick: () -> Unit) =
+    GroupRow(index, count, title, text, onClick = onClick, leading = { Badge(icon) })
 
 @Composable
 fun Confirm(title: String, text: String, action: String, onClose: () -> Unit, onYes: () -> Unit) = AlertDialog(

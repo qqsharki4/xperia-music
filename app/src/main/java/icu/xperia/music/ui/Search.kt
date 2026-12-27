@@ -1,8 +1,11 @@
 package icu.xperia.music.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -10,22 +13,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -35,9 +35,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import icu.xperia.music.App
 import icu.xperia.music.data.Prefs
@@ -52,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SearchScreen() {
     val bot by Prefs.botName.collectAsState()
@@ -107,49 +108,49 @@ fun SearchScreen() {
         load("")
     }
 
+    val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().imePadding()) {
-        OutlinedTextField(
-            query, { query = it }, Modifier.fillMaxWidth().padding(16.dp), singleLine = true, shape = RoundedCornerShape(28.dp),
-            placeholder = { Text("Искать через @$bot") },
-            trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, "Очистить") } },
-        )
-        if (account.chats.size > 1) Box(Modifier.padding(horizontal = 8.dp)) {
-            TextButton({ targets = true }) { Text("Добавлять в: ${account.target?.title}") }
-            DropdownMenu(targets, { targets = false }) {
-                account.chats.forEach { c -> Item(c.title) { targets = false; Accounts.update(account.id) { it.copy(targetId = c.id) } } }
+        Text("Поиск", Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 14.dp), style = MaterialTheme.typography.displaySmall)
+        SearchField(query, "Трек или исполнитель", Modifier.padding(horizontal = 16.dp)) { query = it }
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            if (account.chats.size > 1) Box {
+                Pill("В чат: ${account.target?.title}", false) { targets = true }
+                DropdownMenu(targets, { targets = false }, shape = RoundedCornerShape(20.dp)) {
+                    account.chats.forEach { m -> Item(m.title) { targets = false; Accounts.update(account.id) { it.copy(targetId = m.id) } } }
+                }
             }
+            page?.botButton?.let { Pill(it, true) { context.openLink("https://t.me/$bot") } }
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
-        page?.botButton?.let { TextButton({ context.openLink("https://t.me/$bot") }, Modifier.padding(horizontal = 8.dp)) { Text(it) } }
-        if (page != null && items.isEmpty() && !busy && error == null) Text("Бот ничего не нашёл", Modifier.padding(16.dp))
-        LazyColumn(Modifier.fillMaxSize()) {
+        if (busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+        error?.let { Text(it, Modifier.padding(20.dp), color = c.error) }
+        when {
+            query.isBlank() -> Message("Что послушаем?", "Ищу через @$bot. Нажми на трек, чтобы включить, или «+», чтобы сохранить себе")
+            page != null && items.isEmpty() && !busy && error == null -> Message("Ничего не нашлось", "Попробуй написать иначе")
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = LocalBottom.current)) {
             itemsIndexed(items, key = { _, f -> f.resultId }) { i, f ->
                 if (i == items.lastIndex && !page?.nextOffset.isNullOrEmpty()) LaunchedEffect(page) { load(page!!.nextOffset) }
                 val t = f.track
-                ListItem(
-                    headlineContent = { Text(f.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        color = if (t != null && t.key == state.track?.key) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = {
-                        val length = t?.let { " · " + time(it.durationSec * 1000L) }.orEmpty()
-                        Text(f.subtitle + length, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    },
-                    leadingContent = {
-                        if (t != null) Cover(t, RoundedCornerShape(12.dp), Modifier.size(48.dp))
-                        else Icon(Icons.Rounded.MusicNote, null, Modifier.size(48.dp).padding(12.dp))
-                    },
-                    trailingContent = {
-                        when (added[f.resultId]) {
-                            null -> IconButton({ add(f, false) }) { Icon(Icons.Rounded.Add, "Добавить в мою музыку") }
-                            false -> CircularProgressIndicator(Modifier.size(24.dp))
-                            true -> Icon(Icons.Rounded.Check, "Добавлено")
-                        }
-                    },
-                    modifier = Modifier.clickable {
+                val active = t != null && t.key == state.track?.key
+                GroupRow(
+                    i, items.size, f.title, f.subtitle + t?.let { " · " + time(it.durationSec * 1000L) }.orEmpty(), selected = active,
+                    onClick = {
                         if (t == null) add(f, true)
                         else {
                             val playable = items.mapNotNull { it.track }
                             Playback.play(playable, playable.indexOf(t))
+                        }
+                    },
+                    leading = { if (t != null) PlayingCover(t, active, state.playing) else Badge(Icons.Rounded.MusicNote, RoundedCornerShape(16.dp), size = 52.dp) },
+                    trailing = {
+                        val status = added[f.resultId]
+                        Box(Modifier.padding(end = 8.dp).bouncy(CircleShape, enabled = status == null) { add(f, false) }
+                            .background(if (status == true) c.primary else c.secondaryContainer).size(44.dp), Alignment.Center) {
+                            when (status) {
+                                null -> Icon(Icons.Rounded.Add, "Добавить в мою музыку", tint = c.onSecondaryContainer)
+                                false -> LoadingIndicator(Modifier.size(32.dp))
+                                true -> Icon(Icons.Rounded.Check, "Добавлено", tint = c.onPrimary)
+                            }
                         }
                     },
                 )

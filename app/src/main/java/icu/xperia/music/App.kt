@@ -21,6 +21,7 @@ class App : Application() {
         Accounts.init()
         Library.init()
         PluginHost.init()
+        Demo.init()
     }
 
     /** Падения пишем в файл: на телефоне без компьютера иначе не узнать, что сломалось. */

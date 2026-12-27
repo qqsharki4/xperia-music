@@ -6,12 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.Build
 import android.util.Base64
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,17 +20,12 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
@@ -45,18 +38,6 @@ import icu.xperia.music.tg.Accounts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-@Composable
-fun AppTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val context = LocalContext.current
-    val colors = when {
-        Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> darkColorScheme(primary = Color(0xFFC9BEFF), onPrimary = Color(0xFF2F1F91))
-        else -> lightColorScheme(primary = Color(0xFF5B3FD6))
-    }
-    MaterialTheme(colorScheme = colors, content = content)
-}
-
 private val covers = LruCache<String, ImageBitmap>(200)
 
 private fun decode(bytes: ByteArray): ImageBitmap? = runCatching {
@@ -68,23 +49,27 @@ private fun decode(bytes: ByteArray): ImageBitmap? = runCatching {
 }.getOrNull()
 
 /** Обложка: сначала размытая миниатюра, потом картинка из Telegram, а если есть, то вшитая в файл. */
+suspend fun loadCover(track: Track, artwork: ByteArray?, onImage: (ImageBitmap) -> Unit) = withContext(Dispatchers.IO) {
+    artwork?.let(::decode)?.let { onImage(it); return@withContext }
+    covers[track.uniqueId]?.let { onImage(it); return@withContext }
+    track.mini.takeIf { it.isNotEmpty() }?.let { decode(Base64.decode(it, Base64.NO_WRAP)) }?.let(onImage)
+    if (track.thumbRemoteId.isNotEmpty()) {
+        val loaded = Accounts.clientOrNull(track.account)?.downloadByRemoteId(track.thumbRemoteId)?.let { BitmapFactory.decodeFile(it)?.asImageBitmap() }
+        if (loaded != null) { covers.put(track.uniqueId, loaded); onImage(loaded) }
+    }
+}
+
+@Composable
+fun rememberCover(track: Track, artwork: ByteArray? = null): ImageBitmap? {
+    val image by produceState(covers[track.uniqueId], track.uniqueId, artwork) { loadCover(track, artwork) { value = it } }
+    return image
+}
+
 @Composable
 fun Cover(track: Track, shape: Shape, modifier: Modifier = Modifier, artwork: ByteArray? = null) {
-    val image by produceState(covers[track.uniqueId], track.uniqueId, artwork) {
-        withContext(Dispatchers.IO) {
-            val big = artwork?.let(::decode)
-            if (big != null) { value = big; return@withContext }
-            covers[track.uniqueId]?.let { value = it; return@withContext }
-            value = track.mini.takeIf { it.isNotEmpty() }?.let { decode(Base64.decode(it, Base64.NO_WRAP)) }
-            if (track.thumbRemoteId.isNotEmpty()) {
-                val loaded = Accounts.clientOrNull(track.account)?.downloadByRemoteId(track.thumbRemoteId)?.let { BitmapFactory.decodeFile(it)?.asImageBitmap() }
-                if (loaded != null) { covers.put(track.uniqueId, loaded); value = loaded }
-            }
-        }
-    }
+    val image = rememberCover(track, artwork)
     Box(modifier.clip(shape).background(MaterialTheme.colorScheme.secondaryContainer), Alignment.Center) {
-        val current = image
-        if (current != null) Image(current, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Icon(Icons.Rounded.MusicNote, null, Modifier.fillMaxSize(0.45f), tint = MaterialTheme.colorScheme.onSecondaryContainer)
     }
 }
@@ -103,6 +88,17 @@ fun Message(title: String, text: String = "", modifier: Modifier = Modifier, act
         )
         action()
     }
+}
+
+/** 1 трек, 2 трека, 5 треков. */
+fun plural(n: Int, one: String, few: String, many: String): String {
+    val word = when {
+        n % 100 in 11..14 -> many
+        n % 10 == 1 -> one
+        n % 10 in 2..4 -> few
+        else -> many
+    }
+    return "$n $word"
 }
 
 fun time(ms: Long): String {

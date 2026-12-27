@@ -1,0 +1,30 @@
+package icu.xperia.music
+
+import icu.xperia.music.data.Track
+import icu.xperia.music.player.Playback
+import icu.xperia.music.player.PlayerState
+import icu.xperia.music.tg.Library
+import org.json.JSONArray
+import java.io.File
+
+/** Экраны с вымышленной музыкой для проверки дизайна на эмуляторе. Включается файлом demo.json, на обычном телефоне его нет. */
+object Demo {
+    var on = false
+        private set
+
+    /** Какой экран открыть сразу: номер вкладки, player, queue, proxy или plugins. */
+    var screen = ""
+        private set
+
+    fun init() {
+        val file = File(App.instance.filesDir, "demo.json")
+        if (!file.exists()) return
+        on = true
+        screen = File(App.instance.filesDir, "demo_screen.txt").takeIf { it.exists() }?.readText()?.trim().orEmpty()
+        val a = JSONArray(file.readText())
+        val tracks = List(a.length()) { Track.fromJson(a.getJSONObject(it)) }
+        Library.showDemo(tracks)
+        Playback.demoPosition = 83_000
+        Playback.state.value = PlayerState(track = tracks[1], index = 1, queue = tracks, playing = true)
+    }
+}

@@ -7,6 +7,7 @@ shot() { adb exec-out screencap -p > "out/$1.png"; adb shell uiautomator dump /s
 launch() { adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep "$1"; adb shell pidof $P >/dev/null || fail "процесс умер"; adb shell "test -e $D/files/crash.txt" && fail "crash.txt"; }
 
 adb root >/dev/null; sleep 3; adb wait-for-device
+adb shell wm size 1080x2340; adb shell wm density 420
 adb shell svc wifi disable; adb shell svc data disable
 adb install -r "$1" || fail "установка"
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
@@ -34,5 +35,23 @@ xy=$(grep -oP 'text="Прокси этого аккаунта".*?bounds="\K[^"]+
 read -r a b c d <<< "$xy"; adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 5; shot 3_proxy
 grep -q 'Без прокси' out/3_proxy.xml || fail "нет экрана прокси"
 adb shell pidof $P >/dev/null || fail "процесс умер"
+
+# Экраны с демо-данными
+python3 tests/demo_data.py demo.json history.db || fail "демо-данные"
+adb shell am force-stop $P
+adb shell "rm -f $D/shared_prefs/plugins.xml $D/databases/*; mkdir -p $D/databases"
+sed 's/"name":"","target":0,"chats":\[\]/"name":"Ник","target":1,"chats":[{"id":1,"title":"Моя музыка"},{"id":2,"title":"Для дороги"}]/' settings.xml > s2.xml
+adb push s2.xml $D/shared_prefs/settings.xml >/dev/null
+adb push demo.json $D/files/demo.json >/dev/null; adb push history.db $D/databases/history.db >/dev/null
+for theme in yes no; do
+  adb shell cmd uimode night $theme >/dev/null
+  for s in 0 1 2 3 player queue proxy plugins; do
+    [ $theme = no ] && case $s in 1|queue|proxy|plugins) continue;; esac
+    adb shell am force-stop $P
+    adb shell "echo $s > $D/files/demo_screen.txt; chown -R $U:$U $D/shared_prefs $D/files $D/databases; restorecon -RF $D"
+    launch 5
+    adb exec-out screencap -p > out/demo_${s}_night_$theme.png
+  done
+done
 adb logcat -d > out/logcat.txt
 echo "SMOKE OK"

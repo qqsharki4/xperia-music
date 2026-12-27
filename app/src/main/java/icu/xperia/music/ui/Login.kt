@@ -3,7 +3,10 @@ package icu.xperia.music.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -16,6 +19,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -31,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
@@ -46,6 +56,7 @@ import icu.xperia.music.tg.human
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LoginScreen(state: TdApi.AuthorizationState) {
     val td = LocalTd.current
@@ -74,7 +85,10 @@ fun LoginScreen(state: TdApi.AuthorizationState) {
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Xperia Music", style = MaterialTheme.typography.headlineLarge)
+        Box(Modifier.size(112.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(MaterialTheme.colorScheme.primary), Alignment.Center) {
+            Icon(Icons.Rounded.MusicNote, null, Modifier.size(56.dp), MaterialTheme.colorScheme.onPrimary)
+        }
+        Text("Xperia Music", style = MaterialTheme.typography.displaySmall)
         val needKeys = editKeys || (state is TdApi.AuthorizationStateWaitTdlibParameters && (!account.hasApi || paramsError != null))
         when {
             needKeys -> ApiKeys(paramsError) { id, hash -> editKeys = false; td.setApi(id, hash) }
@@ -179,15 +193,15 @@ private fun ApiKeys(error: String?, onSave: (Int, String) -> Unit) {
             "Хранятся только на этом телефоне.",
         style = MaterialTheme.typography.bodyMedium,
     )
-    OutlinedTextField(id, { id = it }, Modifier.fillMaxWidth(), label = { Text("api_id") }, singleLine = true,
+    OutlinedTextField(id, { id = it }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), label = { Text("api_id") }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-    OutlinedTextField(hash, { hash = it }, Modifier.fillMaxWidth(), label = { Text("api_hash") }, singleLine = true,
+    OutlinedTextField(hash, { hash = it }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), label = { Text("api_hash") }, singleLine = true,
         supportingText = { Text("32 символа: цифры и буквы a–f") })
     accounts.filter { it.id != current && it.hasApi }.distinctBy { it.apiId }.forEach { other ->
         AssistChip({ id = other.apiId.toString(); hash = other.apiHash }, { Text("Взять как у «${other.label}»") })
     }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    Button({ onSave(okId!!, okHash!!) }, Modifier.fillMaxWidth(), enabled = okId != null && okHash != null) { Text("Продолжить") }
+    Button({ onSave(okId!!, okHash!!) }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = okId != null && okHash != null) { Text("Продолжить") }
     TextButton({ context.openLink("https://my.telegram.org/apps") }) { Text("Получить ключи") }
 }
 
@@ -195,13 +209,13 @@ private fun ApiKeys(error: String?, onSave: (Int, String) -> Unit) {
 private fun Field(label: String, hint: String, type: KeyboardType, busy: Boolean, onSubmit: (String) -> Unit) {
     var value by remember(label) { mutableStateOf("") }
     OutlinedTextField(
-        value, { value = it }, Modifier.fillMaxWidth(), label = { Text(label) }, supportingText = { Text(hint) }, singleLine = true,
+        value, { value = it }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), label = { Text(label) }, supportingText = { Text(hint) }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = type),
         visualTransformation = if (type == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None,
     )
     Button(
         { onSubmit(if (type == KeyboardType.Password) value else value.trim()) },
-        Modifier.fillMaxWidth(), enabled = value.isNotBlank() && !busy,
+        Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = value.isNotBlank() && !busy,
     ) { Text(if (busy) "Подожди…" else "Дальше") }
 }
 

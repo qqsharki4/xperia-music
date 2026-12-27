@@ -1,6 +1,7 @@
 package icu.xperia.music.tg
 
 import icu.xperia.music.App
+import icu.xperia.music.Demo
 import icu.xperia.music.data.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,6 +51,7 @@ object Library {
     }
 
     private suspend fun onScope(next: Scope) {
+        if (Demo.on) return
         val previous = scope
         job?.cancel()
         scope = next
@@ -57,6 +59,9 @@ object Library {
         byChat.value = next.chats.associateWith { old[it] ?: readCache(next.account, it) }
         if (next.ready) refresh() else loading.value = false
     }
+
+    /** Для демо-режима. */
+    fun showDemo(list: List<Track>) { byChat.value = list.groupBy { it.chatId } }
 
     fun refresh() {
         val s = scope
