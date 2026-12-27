@@ -378,9 +378,8 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
         val reel = remember { Reel(scope) }
         LaunchedEffect(track, page) { reel.show(track, state.index, page, mode != COVER) }
         val around = remember(state.queue, state.index, state.shuffle, state.repeat) {
-            val p = Playback.player
-            val real = p.mediaItemCount > 0
-            (if (real) p.previousMediaItemIndex else state.index - 1).let(state.queue::getOrNull) to (if (real) p.nextMediaItemIndex else state.index + 1).let(state.queue::getOrNull)
+            val p = if (Playback.demoPosition == null) Playback.player else null
+            (p?.previousMediaItemIndex ?: (state.index - 1)).let(state.queue::getOrNull) to (p?.nextMediaItemIndex ?: (state.index + 1)).let(state.queue::getOrNull)
         }
         Covers(reel, track, around, state, c, g, m, page)
         val place by rememberUpdatedState(Triple(mode == COVER, around, page))

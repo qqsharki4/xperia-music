@@ -204,11 +204,11 @@ internal class PlayClock {
     }
 
     suspend fun run(playing: Boolean, listedMs: Long) {
-        val player = Playback.player
+        val player = if (Playback.demoPosition == null) Playback.player else null // демо настоящий плеер не трогает
         var last = 0L
         while (true) {
-            duration.longValue = player.duration.takeIf { it > 0 } ?: listedMs
-            buffered.floatValue = if (duration.longValue > 0) (player.bufferedPosition.toFloat() / duration.longValue).coerceIn(0f, 1f) else 0f
+            duration.longValue = player?.duration?.takeIf { it > 0 } ?: listedMs
+            if (player != null) buffered.floatValue = if (duration.longValue > 0) (player.bufferedPosition.toFloat() / duration.longValue).coerceIn(0f, 1f) else 0f
             if (!playing && jump == 0f && beat < 0.01f && bass < 0.01f) {
                 if (abs(real() - position.longValue) > 40) snap(real()) else delay(120)
                 last = 0L
@@ -217,7 +217,7 @@ internal class PlayClock {
             withFrameNanos { now ->
                 val dt = if (last == 0L) 0f else ((now - last) / 1e6f).coerceIn(0f, 60f)
                 last = now
-                step(dt, playing, player.playbackParameters.speed)
+                step(dt, playing, player?.playbackParameters?.speed ?: 1f)
             }
         }
     }
@@ -266,8 +266,8 @@ internal fun Glow(c: PlayerColors, clock: PlayClock, dim: () -> Float) {
         0f to color, 0.2f to color.copy(alpha = 0.88f), 0.4f to color.copy(alpha = 0.6f), 0.6f to color.copy(alpha = 0.32f), 0.8f to color.copy(alpha = 0.12f), 1f to color.copy(alpha = 0f),
         center = Offset.Zero, radius = 100f,
     ).also { brushes[i] = color to it }
-    // Рисуется в восемь раз мельче и растягивается: пятнам это не видно, а работы видеочипу в 64 раза меньше
-    val shrink = 8
+    // Рисуется вчетверо мельче и растягивается: пятнам это не видно, а работы видеочипу в 16 раз меньше
+    val shrink = 4
     Canvas(Modifier.fillMaxSize().layout { m, limits ->
         val p = m.measure(Constraints.fixed((limits.maxWidth / shrink).coerceAtLeast(1), (limits.maxHeight / shrink).coerceAtLeast(1)))
         layout(limits.maxWidth, limits.maxHeight) {
@@ -281,6 +281,7 @@ internal fun Glow(c: PlayerColors, clock: PlayClock, dim: () -> Float) {
         val w = size.width; val h = size.height
         val dark = c.to.dark
         val strength = presence.value * (1 - 0.55f * dim())
+        drawRect(c.background) // на прозрачном слое бледные цвета округлялись бы и давали сетку
         for (i in 0..3) {
             val a = clock.turn * GLOW_SPIN[i] + i * PI.toFloat() / 2
             val x = w * (0.5f + cos(a) * GLOW_X[i]); val y = h * (0.42f + sin(a) * GLOW_Y[i])
