@@ -1,5 +1,8 @@
 package icu.xperia.music.ui
 
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.material3.LoadingIndicator
 import kotlinx.coroutines.Dispatchers
@@ -244,6 +247,9 @@ private fun Home() {
             val back = MaterialTheme.colorScheme.background
             if (bar && (top == null || state.track != null))
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom).background(Brush.verticalGradient(listOf(Color.Transparent, back.copy(alpha = 0.92f), back))))
+            // Промах мимо меню или мини-плеера не должен нажимать то, что под ними: полоса во всю ширину забирает касания себе
+            if (bar && (top == null || state.track != null))
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height((bottom - 24.dp).coerceAtLeast(0.dp)).pointerInput(Unit) { detectTapGestures {} })
             Column(
                 Modifier.align(Alignment.BottomCenter).onSizeChanged { bottom = with(density) { it.height.toDp() } }
                     .navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 10.dp),

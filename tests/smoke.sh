@@ -145,6 +145,13 @@ desc Ещё; adb exec-out screencap -p > out/track_menu.png; tap 'Удалить
 tap Удалить delete2; sleep 2; adb exec-out screencap -p > out/deleted.png
 adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'Ничего не нашлось' || fail "удалённый трек остался в списке"
 
+# Нажатие сбоку от нижнего меню ничего под ним не включает
+desc Музыка; adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 1; tap neon beside; sleep 1; adb shell input keyevent KEYCODE_MOVE_END; for k in 1 2 3 4; do adb shell input keyevent DEL; done; sleep 1; adb shell input keyevent BACK; sleep 2
+desc Музыка; y=$(((b+d)/2)); before=$(adb shell dumpsys media_session | grep -A40 "package=$P" | grep -m1 -oP 'description=\K[^,]+')
+adb exec-out screencap -p > out/beside.png
+for x in 25 60 1020 1055; do adb shell input tap $x $y; sleep 1; done; adb exec-out screencap -p > out/beside2.png
+[ "$(playing)" = state=PLAYING ] && [ "$(adb shell dumpsys media_session | grep -A40 "package=$P" | grep -m1 -oP 'description=\K[^,]+')" = "$before" ] || fail "нажатие сбоку от меню задело список"
+
 # Закрыли приложение совсем: трек и место в нём остались
 info() { adb shell dumpsys media_session | grep -A40 "package=$P"; }
 sleep 5; adb shell input keyevent KEYCODE_MEDIA_PAUSE; sleep 2
