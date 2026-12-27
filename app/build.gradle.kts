@@ -8,6 +8,7 @@ plugins {
 val tdlib = file("libs-tdlib")
 
 android {
+    testBuildType = "release"
     namespace = "icu.xperia.music"
     compileSdk = 37
     defaultConfig {
