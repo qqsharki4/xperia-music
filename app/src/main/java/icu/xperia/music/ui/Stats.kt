@@ -325,7 +325,7 @@ private fun RunRow(r: Run, i: Int, count: Int, t: Track?, open: Boolean, onToggl
         many -> "${clock(r.first.startedAt)}–${clock(r.endedAt)}"
         else -> clock(r.last.startedAt)
     }
-    val tail = if (many) " · " + hours(r.listenedMs) else if (r.last.counted) "" else " · не дослушано"
+    val tail = if (many) " · " + (if (r.listenedMs < 60_000) "${r.listenedMs / 1000} сек" else hours(r.listenedMs)) else if (r.last.counted) "" else " · не дослушано"
     Column(Modifier.animateContentSize()) {
         GroupRow(i, count, r.last.title, "${r.last.artist} · $at$tail", onClick = { if (many) onToggle() else t?.let { Origin.play(it, r.last.origin) } },
             leading = { if (t != null) Cover(t, RoundedCornerShape(16.dp), Modifier.size(48.dp)) else Badge(Icons.Rounded.MusicNote, RoundedCornerShape(16.dp), size = 48.dp) },
