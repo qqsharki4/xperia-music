@@ -1,5 +1,10 @@
 package icu.xperia.music.ui
 
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.lazy.LazyListState
 import icu.xperia.music.data.searchTerms
 import icu.xperia.music.data.matches
 import androidx.compose.ui.text.TextStyle
@@ -653,7 +658,10 @@ private fun Queue(state: PlayerState, c: PlayerColors, active: Boolean, onSearch
     var query by remember { mutableStateOf("") }
     var sought by remember { mutableStateOf("") } // по чему отобран список
     var focused by remember { mutableStateOf(false) }
-    val list = rememberLazyListState((state.index - 2).coerceAtLeast(0))
+    // Без rememberLazyListState: он после перезапуска вернул бы старое место, а открываться надо на играющем треке
+    val list = remember { LazyListState((state.index - 2).coerceAtLeast(0)) }
+    val index by rememberUpdatedState(state.index)
+    fun toPlaying() = list.requestScrollToItem((index - 2).coerceAtLeast(0))
     val terms = remember(sought) { searchTerms(sought) }
     val library by Library.tracks.collectAsState()
     // Ищем во всём плейлисте, а не только в том, что осталось в очереди. Одиночный трек ищет по всей музыке
@@ -683,9 +691,7 @@ private fun Queue(state: PlayerState, c: PlayerColors, active: Boolean, onSearch
     }
     LaunchedEffect(query) {
         if (query.isBlank()) {
-            // Список остаётся на той же строке по счёту, а не бежит за найденным треком
-            if (sought.isNotEmpty()) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
-            sought = ""
+            if (sought.isNotEmpty()) { sought = ""; toPlaying() }
         } else if (query.trim() != sought) {
             delay(300)
             list.requestScrollToItem(0)
@@ -693,7 +699,14 @@ private fun Queue(state: PlayerState, c: PlayerColors, active: Boolean, onSearch
         }
     }
     fun leave() { query = ""; focus.clearFocus() }
-    LaunchedEffect(active) { if (!active) leave() }
+    LaunchedEffect(active) { if (active) toPlaying() else leave() }
+    // Вернулись в приложение, а играет уже другой трек: показываем его
+    val owner = LocalContext.current as? LifecycleOwner
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START && sought.isEmpty()) toPlaying() }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
     LaunchedEffect(focused) { onSearch(focused) }
     DisposableEffect(Unit) { onDispose { onSearch(false) } }
     // Пока поле активно, «назад» заканчивает поиск, а не закрывает плеер

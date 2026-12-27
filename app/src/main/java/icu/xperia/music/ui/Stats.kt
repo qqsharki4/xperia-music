@@ -1,12 +1,19 @@
 package icu.xperia.music.ui
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import java.util.concurrent.ConcurrentHashMap
+import icu.xperia.music.data.AlbumTag
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.LazyListScope
 import kotlin.math.abs
 import java.time.format.DateTimeFormatter
 import java.time.DayOfWeek
 import icu.xperia.music.data.Shelf
 import icu.xperia.music.data.Numbers
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.runtime.key
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.SyncAlt
@@ -40,7 +47,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -99,88 +105,129 @@ fun hours(ms: Long): String {
     return if (m >= 60) "${m / 60} ч ${m % 60} мин" else "$m мин"
 }
 
+private class TopRow(val key: Pair<String, String>, val count: Int, val ms: Long, val track: Track?)
+
+/** Всё, что показывает экран. Считается в фоне: с перенесённой историей это тысячи строк, и на главном потоке экран открывался бы рывком. */
+private class Report(val period: Int, val since: LocalDate?, val numbers: Numbers, val bars: List<Bar>, val tracks: List<TopRow>, val artists: List<TopRow>, val albums: List<TopRow>) {
+    companion object {
+        /** Готовые отчёты: при новом заходе экран виден сразу, а цифры обновятся следом. */
+        val ready = ConcurrentHashMap<Int, Report>()
+        @Volatile var last: Report? = null
+
+        fun make(period: Int, library: List<Track>, tags: Map<String, AlbumTag>): Report {
+            val today = LocalDate.now()
+            val from = when (period) { 0 -> today.minusDays(6); 1 -> today.minusDays(29); 2 -> today.withDayOfMonth(1).minusMonths(11); else -> null }
+            val plays = History.since(0)
+            val n = Numbers.of(plays, from, today, ZONE, System.currentTimeMillis())
+            val counted = n.plays.filter { it.counted }
+            val names = HashMap<String, String>()
+            fun main(artist: String) = names.getOrPut(artist) { Shelf.mainArtist(artist) }
+            val byName = library.associateBy { it.artist to it.title }
+            val byArtist = HashMap<String, Track>(); val byAlbum = HashMap<String, Track>()
+            library.forEach { t -> byArtist.putIfAbsent(main(t.artist), t); tags[t.uniqueId]?.let { byAlbum.putIfAbsent(it.album, t) } }
+            fun top(cover: (Pair<String, String>) -> Track?, key: (Play) -> Pair<String, String>?): List<TopRow> {
+                val groups = HashMap<Pair<String, String>, LongArray>()
+                for (p in counted) { val sum = groups.getOrPut(key(p) ?: continue) { LongArray(2) }; sum[0]++; sum[1] += p.listenedMs }
+                return groups.entries.sortedWith(compareByDescending<Map.Entry<Pair<String, String>, LongArray>> { it.value[0] }.thenByDescending { it.value[1] })
+                    .take(50).map { (k, v) -> TopRow(k, v[0].toInt(), v[1], cover(k)) }
+            }
+            return Report(
+                period, plays.firstOrNull()?.day(), n, bars(n.plays, period, today),
+                top({ byName[it.second to it.first] }) { it.title to it.artist },
+                top({ byArtist[it.first] }) { main(it.artist) to "" },
+                top({ byAlbum[it.first] }) { p -> byName[p.artist to p.title]?.let { t -> tags[t.uniqueId]?.takeIf { it.album.isNotBlank() }?.let { it.album to it.artist.ifEmpty { main(t.artist) } } } },
+            ).also { ready[period] = it; last = it }
+        }
+    }
+}
+
 @Composable
 fun StatsScreen() {
     var period by rememberSaveable { mutableIntStateOf(0) }
-    val state by Playback.state.collectAsState()
+    val playing by remember { Playback.state.map { it.track?.key to it.playing }.distinctUntilChanged() }.collectAsState(Playback.state.value.let { it.track?.key to it.playing })
     val changes by History.changes.collectAsState()
-    val all by produceState<List<Play>?>(null, state.track?.key, state.playing, changes) { value = withContext(Dispatchers.IO) { History.since(0) } }
-    val plays = all ?: return
-    val today = LocalDate.now()
-    val from = when (period) { 0 -> today.minusDays(6); 1 -> today.minusDays(29); 2 -> today.withDayOfMonth(1).minusMonths(11); else -> null }
-    val n = remember(plays, period, today) { Numbers.of(plays, from, today, ZONE, System.currentTimeMillis()) }
-    val c = MaterialTheme.colorScheme
     val library by Library.tracks.collectAsState()
     val tags by Shelf.tags.collectAsState()
+    var report by remember { mutableStateOf(Report.ready[period] ?: Report.last) }
+    LaunchedEffect(period, playing, changes, library, tags) {
+        Report.ready[period]?.let { report = it }
+        report = withContext(Dispatchers.Default) { Report.make(period, library, tags) }
+    }
+    val tracksLimit = rememberSaveable(period) { mutableIntStateOf(5) }
+    val artistsLimit = rememberSaveable(period) { mutableIntStateOf(5) }
+    val albumsLimit = rememberSaveable(period) { mutableIntStateOf(5) }
+    var picked by remember(period) { mutableIntStateOf(-1) }
+    val c = MaterialTheme.colorScheme
     val open = LocalOpen.current
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalBottom.current)) {
-        Text("Статистика", Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 14.dp), style = MaterialTheme.typography.displaySmall)
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp)) {
-            listOf("Неделя", "Месяц", "Год", "Всё").forEachIndexed { i, name -> Pill(name, period == i) { period = i } }
-        }
-        if (plays.isEmpty()) {
-            Message("Пока нечего считать", "Включи музыку, и здесь появятся цифры. Считается только реально прослушанное время", Modifier.heightIn(max = 360.dp))
-            GroupRow(0, 1, "Перенести статистику", "Из плагина Max Music Stats или с другого телефона", onClick = { open("transfer") }, leading = { Badge(Icons.Rounded.SyncAlt) })
-            return@Column
-        }
-        Spacer(Modifier.height(8.dp))
-        Card(c.primaryContainer) {
-            val soft = c.onPrimaryContainer.copy(alpha = 0.75f)
-            val list = remember(n, period) { bars(n.plays, period, today) }
-            var picked by remember(period) { mutableIntStateOf(-1) }
-            val bar = list.getOrNull(picked)
-            Text(bar?.detail ?: "Прослушано", style = MaterialTheme.typography.titleMedium, color = soft)
-            Text(hours(bar?.ms ?: n.totalMs), style = MaterialTheme.typography.displayMedium, color = c.onPrimaryContainer, maxLines = 1)
-            n.beforeMs?.let { before ->
-                val percent = ((n.totalMs - before) * 100 / before).toInt()
-                val ago = when (period) { 0 -> "за неделю до этого"; 1 -> "за 30 дней до этого"; else -> "за год до этого" }
-                Text(if (percent == 0) "Столько же, сколько $ago" else "На ${abs(percent)}% ${if (percent > 0) "больше" else "меньше"}, чем $ago", style = MaterialTheme.typography.bodyMedium, color = soft)
-            }
-            Chart(list, picked) { picked = if (picked == it) -1 else it }
-        }
-        Pair2({ Number("${n.counted}", "прослушиваний", c.secondaryContainer, c.onSecondaryContainer, it) }, { Number("${n.streak}", if (n.streak in 1..<n.bestStreak || n.streak == 0) "дней подряд, рекорд ${n.bestStreak}" else "дней подряд, это рекорд", c.tertiaryContainer, c.onTertiaryContainer, it) })
-        Pair2({ Number("${n.tracks}", "разных треков", c.surfaceContainer, c.onSurface, it) }, { Number("${n.artists}", "исполнителей", c.surfaceContainer, c.onSurface, it) })
-        Pair2({ Number(hours(n.perDayMs), "в среднем за день", c.surfaceContainer, c.onSurface, it) }, { Number("${n.skippedPercent}%", "пропущено раньше половины", c.surfaceContainer, c.onSurface, it) })
-        n.bestDay?.let { (day, ms) -> Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { Number(hours(ms), "самый музыкальный день: ${day.pretty()}", c.surfaceContainer, c.onSurface, Modifier.fillMaxWidth()) } }
-
-        val counted = remember(n) { n.plays.filter { it.counted } }
-        val byName = remember(library) { library.associateBy { it.artist to it.title } }
-        key(period) {
-            Top("Любимые треки", remember(counted) { counted.groupBy { it.title to it.artist } }, { byName[it.second to it.first] }, RoundedCornerShape(16.dp)) { key, cover ->
-                if (cover != null) Playback.tap(listOf(cover), 0) else open("artist/${Shelf.mainArtist(key.second)}")
-            }
-            Top("Любимые исполнители", remember(counted) { counted.groupBy { Shelf.mainArtist(it.artist) to "" } }, { k -> library.find { Shelf.mainArtist(it.artist) == k.first } }, CircleShape) { key, _ -> open("artist/${key.first}") }
-            val albumOf = { p: Play -> byName[p.artist to p.title]?.let { t -> tags[t.uniqueId]?.takeIf { it.album.isNotBlank() }?.let { it.album to it.artist.ifEmpty { Shelf.mainArtist(t.artist) } } } }
-            Top("Любимые альбомы", remember(counted, byName, tags) { counted.filter { albumOf(it) != null }.groupBy { albumOf(it)!! } },
-                { k -> library.find { tags[it.uniqueId]?.album == k.first } }, RoundedCornerShape(16.dp)) { _, cover ->
-                Shelf.albums(library, tags).find { a -> a.tracks.any { it.uniqueId == cover?.uniqueId } }?.let { open("album/${it.key}") }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottom.current)) {
+        item(key = "head") {
+            Text("Статистика", Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 14.dp), style = MaterialTheme.typography.displaySmall)
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp)) {
+                listOf("Неделя", "Месяц", "Год", "Всё").forEachIndexed { i, name -> Pill(name, period == i) { period = i } }
             }
         }
-
-        Heading("Когда ты слушаешь")
-        val hour = n.byHour.indices.maxBy { n.byHour[it] }
-        val part = when (hour) { in 5..11 -> "утром"; in 12..17 -> "днём"; in 18..22 -> "вечером"; else -> "ночью" }
-        if (n.byHour.any { it > 0 }) Card(c.surfaceContainer) {
-            Text("Чаще всего $part, около $hour:00", style = MaterialTheme.typography.titleMedium)
-            Chart(n.byHour.mapIndexed { i, ms -> Bar(if (i % 6 == 0) "$i:00" else "", ms, "") }, hour, c.onSurface)
+        val r = report ?: return@LazyColumn
+        val n = r.numbers
+        if (r.since == null) {
+            item(key = "empty") {
+                Message("Пока нечего считать", "Включи музыку, и здесь появятся цифры. Считается только реально прослушанное время", Modifier.heightIn(max = 360.dp))
+                GroupRow(0, 1, "Перенести статистику", "Из плагина Max Music Stats или с другого телефона", onClick = { open("transfer") }, leading = { Badge(Icons.Rounded.SyncAlt) })
+            }
+            return@LazyColumn
         }
-        Card(c.surfaceContainer) {
-            val best = n.byWeekday.indices.maxBy { n.byWeekday[it] }
-            Text("Любимый день: " + DayOfWeek.of(best + 1).getDisplayName(TextStyle.FULL_STANDALONE, RU), style = MaterialTheme.typography.titleMedium)
-            Chart(n.byWeekday.mapIndexed { i, ms -> Bar(DayOfWeek.of(i + 1).getDisplayName(TextStyle.SHORT, RU), ms, "") }, best, c.onSurface)
-        }
-
-        if (n.newArtists.isNotEmpty()) {
-            Heading("Новые для тебя")
-            Card(c.tertiaryContainer) {
-                Text("${n.newArtists.size}", style = MaterialTheme.typography.headlineLarge, color = c.onTertiaryContainer)
-                Text("Впервые за этот период: " + n.newArtists.take(6).joinToString() + if (n.newArtists.size > 6) " и другие" else "", style = MaterialTheme.typography.bodyMedium, color = c.onTertiaryContainer)
+        item(key = "total") {
+            Spacer(Modifier.height(8.dp))
+            Card(c.primaryContainer) {
+                val soft = c.onPrimaryContainer.copy(alpha = 0.75f)
+                val bar = r.bars.getOrNull(picked)
+                Text(bar?.detail ?: "Прослушано", style = MaterialTheme.typography.titleMedium, color = soft)
+                Text(hours(bar?.ms ?: n.totalMs), style = MaterialTheme.typography.displayMedium, color = c.onPrimaryContainer, maxLines = 1)
+                n.beforeMs?.let { before ->
+                    val percent = ((n.totalMs - before) * 100 / before).toInt()
+                    val ago = when (r.period) { 0 -> "за неделю до этого"; 1 -> "за 30 дней до этого"; else -> "за год до этого" }
+                    Text(if (percent == 0) "Столько же, сколько $ago" else "На ${abs(percent)}% ${if (percent > 0) "больше" else "меньше"}, чем $ago", style = MaterialTheme.typography.bodyMedium, color = soft)
+                }
+                Chart(r.bars, picked) { picked = if (picked == it) -1 else it }
             }
         }
-        Heading("Всё, что играло")
-        GroupRow(0, 2, "История", "По дням, с ${plays.first().day().pretty()}", onClick = { open("history") }, leading = { Badge(Icons.Rounded.History) })
-        GroupRow(1, 2, "Перенести статистику", "В плагин Max Music Stats, из него или на другой телефон", onClick = { open("transfer") }, leading = { Badge(Icons.Rounded.SyncAlt) })
+        item(key = "numbers") {
+            Pair2({ Number("${n.counted}", "прослушиваний", c.secondaryContainer, c.onSecondaryContainer, it) }, { Number("${n.streak}", if (n.streak in 1..<n.bestStreak || n.streak == 0) "дней подряд, рекорд ${n.bestStreak}" else "дней подряд, это рекорд", c.tertiaryContainer, c.onTertiaryContainer, it) })
+            Pair2({ Number("${n.tracks}", "разных треков", c.surfaceContainer, c.onSurface, it) }, { Number("${n.artists}", "исполнителей", c.surfaceContainer, c.onSurface, it) })
+            Pair2({ Number(hours(n.perDayMs), "в среднем за день", c.surfaceContainer, c.onSurface, it) }, { Number("${n.skippedPercent}%", "пропущено раньше половины", c.surfaceContainer, c.onSurface, it) })
+            n.bestDay?.let { (day, ms) -> Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { Number(hours(ms), "самый музыкальный день: ${day.pretty()}", c.surfaceContainer, c.onSurface, Modifier.fillMaxWidth()) } }
+        }
+        top("Любимые треки", r.tracks, tracksLimit, RoundedCornerShape(16.dp)) { row -> if (row.track != null) Playback.tap(listOf(row.track), 0) else open("artist/${Shelf.mainArtist(row.key.second)}") }
+        top("Любимые исполнители", r.artists, artistsLimit, CircleShape) { row -> open("artist/${row.key.first}") }
+        top("Любимые альбомы", r.albums, albumsLimit, RoundedCornerShape(16.dp)) { row ->
+            Shelf.albums(library, tags).find { a -> a.tracks.any { it.uniqueId == row.track?.uniqueId } }?.let { open("album/${it.key}") }
+        }
+        item(key = "when") {
+            Heading("Когда ты слушаешь")
+            val hour = n.byHour.indices.maxBy { n.byHour[it] }
+            val part = when (hour) { in 5..11 -> "утром"; in 12..17 -> "днём"; in 18..22 -> "вечером"; else -> "ночью" }
+            if (n.byHour.any { it > 0 }) Card(c.surfaceContainer) {
+                Text("Чаще всего $part, около $hour:00", style = MaterialTheme.typography.titleMedium)
+                Chart(n.byHour.mapIndexed { i, ms -> Bar(if (i % 6 == 0) "$i:00" else "", ms, "") }, hour, c.onSurface)
+            }
+            Card(c.surfaceContainer) {
+                val best = n.byWeekday.indices.maxBy { n.byWeekday[it] }
+                Text("Любимый день: " + DayOfWeek.of(best + 1).getDisplayName(TextStyle.FULL_STANDALONE, RU), style = MaterialTheme.typography.titleMedium)
+                Chart(n.byWeekday.mapIndexed { i, ms -> Bar(DayOfWeek.of(i + 1).getDisplayName(TextStyle.SHORT, RU), ms, "") }, best, c.onSurface)
+            }
+        }
+        item(key = "rest") {
+            if (n.newArtists.isNotEmpty()) {
+                Heading("Новые для тебя")
+                Card(c.tertiaryContainer) {
+                    Text("${n.newArtists.size}", style = MaterialTheme.typography.headlineLarge, color = c.onTertiaryContainer)
+                    Text("Впервые за этот период: " + n.newArtists.take(6).joinToString() + if (n.newArtists.size > 6) " и другие" else "", style = MaterialTheme.typography.bodyMedium, color = c.onTertiaryContainer)
+                }
+            }
+            Heading("Всё, что играло")
+            GroupRow(0, 2, "История", "По дням, с ${r.since.pretty()}", onClick = { open("history") }, leading = { Badge(Icons.Rounded.History) })
+            GroupRow(1, 2, "Перенести статистику", "В плагин Max Music Stats, из него или на другой телефон", onClick = { open("transfer") }, leading = { Badge(Icons.Rounded.SyncAlt) })
+        }
     }
 }
 
@@ -258,22 +305,20 @@ private fun Chart(bars: List<Bar>, strong: Int, front: Color = MaterialTheme.col
     }
 }
 
-/** Топ с обложками. Ключ: название и подпись. Картинку берём из библиотеки, если такой трек там есть. */
-@Composable
-private fun Top(title: String, groups: Map<Pair<String, String>, List<Play>>, cover: (Pair<String, String>) -> Track?, shape: Shape, onClick: (Pair<String, String>, Track?) -> Unit) {
-    if (groups.isEmpty()) return
-    var limit by rememberSaveable { mutableIntStateOf(5) }
-    val sorted = remember(groups) { groups.entries.sortedWith(compareByDescending<Map.Entry<Pair<String, String>, List<Play>>> { it.value.size }.thenByDescending { e -> e.value.sumOf { it.listenedMs } }) }
-    val top = sorted.take(limit)
-    Heading(title)
-    top.forEachIndexed { i, (key, list) ->
-        val track = cover(key)
+/** Топ с обложками. Картинка из библиотеки, если такой трек там есть. */
+private fun LazyListScope.top(title: String, all: List<TopRow>, limit: MutableIntState, shape: Shape, onClick: (TopRow) -> Unit) {
+    if (all.isEmpty()) return
+    item(key = title) { Heading(title) }
+    val rows = all.take(limit.intValue)
+    itemsIndexed(rows, key = { i, _ -> "$title $i" }) { i, row ->
         GroupRow(
-            i, top.size, key.first, listOf(key.second, plural(list.size, "раз", "раза", "раз"), hours(list.sumOf { it.listenedMs })).filter { it.isNotEmpty() }.joinToString(" · "),
-            onClick = { onClick(key, track) },
-            leading = { if (track != null) Cover(track, shape, Modifier.size(52.dp)) else Badge(Icons.Rounded.MusicNote, shape, size = 52.dp) },
+            i, rows.size, row.key.first, listOf(row.key.second, plural(row.count, "раз", "раза", "раз"), hours(row.ms)).filter { it.isNotEmpty() }.joinToString(" · "),
+            onClick = { onClick(row) },
+            leading = { if (row.track != null) Cover(row.track, shape, Modifier.size(52.dp)) else Badge(Icons.Rounded.MusicNote, shape, size = 52.dp) },
             trailing = { Text("${i + 1}", Modifier.padding(end = 18.dp), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary) },
         )
     }
-    if (sorted.size > 5) TextButton({ limit = if (limit == 5) 50 else 5 }, Modifier.padding(horizontal = 12.dp)) { Text(if (limit == 5) "Показать больше" else "Свернуть") }
+    if (all.size > 5) item(key = "$title more") {
+        TextButton({ limit.intValue = if (limit.intValue == 5) 50 else 5 }, Modifier.padding(horizontal = 12.dp)) { Text(if (limit.intValue == 5) "Показать больше" else "Свернуть") }
+    }
 }
