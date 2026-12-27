@@ -27,6 +27,8 @@ for l in open("frames.txt"):
     if p[0]=="Flags": head=p; continue
     if head and len(p)==len(head) and p[0]=="0":
         f=dict(zip(head,map(int,p))); seen[f["IntendedVsync"]]=((f["SyncQueued"]-f["HandleInputStart"])/1e6,(f["IssueDrawCommandsStart"]-f["SyncStart"])/1e6)
+        T=["HandleInputStart","AnimationStart","PerformTraversalsStart","DrawStart","SyncQueued"]
+        if seen[f["IntendedVsync"]][0]>12: print("LAG",sys.argv[1],f["IntendedVsync"]//10**6,"spike input/anim/layout/draw",*[round((f[b]-f[a])/1e6) for a,b in zip(T,T[1:])])
 def q(v,k): v=sorted(v); return round(v[min(len(v)-1,int(len(v)*k))],1)
 for name,i in (("ui",0),("sync",1)):
     v=[x[i] for x in seen.values()]

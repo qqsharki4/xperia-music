@@ -44,6 +44,19 @@ sed 's/"name":"","target":0,"chats":\[\]/"name":"Ник","target":1,"chats":[{"i
 adb push s2.xml $D/shared_prefs/settings.xml >/dev/null
 adb push demo.json $D/files/demo.json >/dev/null; adb push history.db $D/databases/history.db >/dev/null
 adb push shelf.db $D/databases/shelf.db >/dev/null; adb push u1.json $D/files/lyrics/u1.v2.json >/dev/null
+cat > /tmp/wav.py <<'X'
+import wave,math,struct
+w=wave.open('demo.wav','wb'); w.setparams((1,2,22050,0,'NONE','')); w.writeframes(b''.join(struct.pack('<h',int(6000*math.sin(i*0.06))) for i in range(22050*90)))
+X
+# Только плавность: коммит с [lag] в описании
+if [ -n "${LAG:-}" ]; then
+  python3 /tmp/wav.py; adb push demo.wav $D/files/demo.wav >/dev/null; . tests/lag.sh
+  measure warm 770 1827 1630; measure new 770 1827 1630
+  sed 's#</map>#<boolean name="glow" value="false" /></map>#' s2.xml > s3.xml; adb push s3.xml $D/shared_prefs/settings.xml >/dev/null; adb shell "chown -R $U:$U $D/shared_prefs; restorecon -RF $D"
+  measure noglow 770 1827 1630
+  adb install -r -d old/*.apk; measure old 820 142 1630; measure old2 820 142 1630
+  adb logcat -d > out/logcat.txt; echo "SMOKE OK (только плавность)"; exit 0
+fi
 for theme in yes no; do
   adb shell cmd uimode night $theme >/dev/null
   for s in 0 1 2 3 player queue lyrics albums playlists artists "layer:album/плёнка|лето в осаке" layer:playlist/2 "layer:artist/Лето в Осаке" layer:fill/3 layer:history proxy plugins; do
@@ -122,7 +135,6 @@ adb shell input tap 400 300; sleep 3; adb exec-out screencap -p > out/live_find.
 adb shell input motionevent DOWN 540 500; for y in 600 800 1000; do adb shell input motionevent MOVE 540 $y; done; adb exec-out screencap -p > out/live_pull.png
 adb shell input motionevent UP 540 1000; sleep 2; adb exec-out screencap -p > out/live_closed.png
 adb shell pidof $P >/dev/null || fail "процесс умер"; adb shell "test -e $D/files/crash.txt" && fail "crash.txt"
-if ls old/*.apk >/dev/null 2>&1; then . tests/lag.sh; measure new 770 1827 1630; adb install -r -d old/*.apk; measure old 820 142 1630; fi
 
 adb logcat -d > out/logcat.txt
 echo "SMOKE OK"

@@ -100,7 +100,7 @@ fun Layer(vertical: Boolean = false, onStill: (Boolean) -> Unit = {}, onClosed: 
     val g = rememberBack(!leaving, settle = false, onBack = close)
     LaunchedEffect(Unit) { snapshotFlow { shown.value >= 1f && g.progress.value == 0f }.collect { onStill(it) } }
     DisposableEffect(Unit) { onDispose { onStill(false) } }
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = (0.45f * shown.value * (1 - 0.5f * g.progress.value)).coerceIn(0f, 1f)) }) {
+    Box(Modifier.fillMaxSize().drawBehind { if (shown.value < 1f || g.progress.value > 0f || vertical && PlayerSheet.pull.value > 0f) drawRect(Color.Black, alpha = (0.45f * shown.value * (1 - 0.5f * g.progress.value)).coerceIn(0f, 1f)) }) {
         Box(
             Modifier.fillMaxSize().graphicsLayer {
                 val p = g.progress.value
@@ -111,7 +111,7 @@ fun Layer(vertical: Boolean = false, onStill: (Boolean) -> Unit = {}, onClosed: 
                 else translationX = away * size.width + (if (g.fromLeft) 1 else -1) * p * 16.dp.toPx()
                 shape = RoundedCornerShape(36.dp * maxOf(p * 2, away * 4).coerceIn(0f, 1f))
                 clip = p > 0 || away > 0
-            }.background(MaterialTheme.colorScheme.background).pointerInput(Unit) { detectTapGestures {} } // нажатия не проходят вниз
+            }.then(if (vertical) Modifier else Modifier.background(MaterialTheme.colorScheme.background)).pointerInput(Unit) { detectTapGestures {} } // нажатия не проходят вниз
         ) { content(close) }
     }
 }

@@ -61,7 +61,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -268,29 +269,43 @@ internal fun rememberClock(state: PlayerState): PlayClock {
 internal fun Glow(c: PlayerColors, clock: PlayClock, dim: () -> Float) {
     val presence = remember { Animatable(0f) }
     LaunchedEffect(Unit) { presence.animateTo(1f, tween(500)) }
-    val brushes = remember { arrayOfNulls<Pair<Color, Brush>>(4) }
-    fun light(i: Int, color: Color): Brush = brushes[i]?.takeIf { it.first == color }?.second ?: Brush.radialGradient(
-        0f to color, 0.2f to color.copy(alpha = 0.88f), 0.4f to color.copy(alpha = 0.6f), 0.6f to color.copy(alpha = 0.32f), 0.8f to color.copy(alpha = 0.12f), 1f to color.copy(alpha = 0f),
-        center = Offset.Zero, radius = 100f,
-    ).also { brushes[i] = color to it }
-    // Пятна лежат отдельным слоем и обновляются 30 раз в секунду: плывут они медленно, а видеочипу в разы легче
-    Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+    val lights = remember { arrayOfNulls<Pair<Color, android.graphics.Paint>>(4) }
+    // Без дизеринга: растянутый, он виден как сетка
+    fun paint(shader: android.graphics.Shader) = android.graphics.Paint().apply { isDither = false; this.shader = shader }
+    fun light(i: Int, color: Color) = lights[i]?.takeIf { it.first == color }?.second ?: paint(android.graphics.RadialGradient(
+        0f, 0f, 100f, floatArrayOf(1f, 0.88f, 0.6f, 0.32f, 0.12f, 0f).map { color.copy(alpha = it).toArgb() }.toIntArray(), null, android.graphics.Shader.TileMode.CLAMP,
+    )).also { lights[i] = color to it }
+    // Рисуется в восемь раз мельче, растягивается и обновляется 30 раз в секунду: пятнам это не видно, а видеочип почти свободен
+    val shrink = 8
+    Canvas(Modifier.fillMaxSize().layout { m, limits ->
+        val p = m.measure(Constraints.fixed((limits.maxWidth / shrink).coerceAtLeast(1), (limits.maxHeight / shrink).coerceAtLeast(1)))
+        layout(limits.maxWidth, limits.maxHeight) {
+            p.placeWithLayer(0, 0) {
+                scaleX = limits.maxWidth.toFloat() / p.width; scaleY = limits.maxHeight.toFloat() / p.height
+                transformOrigin = TransformOrigin(0f, 0f); compositingStrategy = CompositingStrategy.Offscreen
+            }
+        }
+    }) {
         clock.slow.intValue
         val w = size.width; val h = size.height
         val dark = c.to.dark
         val strength = presence.value * (1 - 0.55f * dim())
-        drawRect(c.background) // непрозрачный слой и без сетки от округления цветов, и дешевле
+        val back = c.background
+        drawRect(back) // непрозрачный слой: бледные цвета не округляются
+        val canvas = drawContext.canvas.nativeCanvas
         for (i in 0..3) {
             val a = clock.turn * GLOW_SPIN[i] + i * PI.toFloat() / 2
-            val x = w * (0.5f + cos(a) * GLOW_X[i]); val y = h * (0.42f + sin(a) * GLOW_Y[i])
             val r = w * GLOW_SIZE[i] * (1 + 0.05f * clock.beat + 0.1f * clock.bass)
             val alpha = ((if (dark) 0.32f else 0.22f) - 0.025f * i + 0.10f * clock.beat + 0.08f * clock.bass) * strength
-            withTransform({ translate(x, y); scale(r / 100f, r / 100f, Offset.Zero) }) {
-                drawCircle(light(i, c.mix { it.glow[i] }), 100f, Offset.Zero, alpha.coerceIn(0f, 0.95f))
-            }
+            val paint = light(i, c.mix { it.glow[i] })
+            paint.alpha = (alpha * 255).roundToInt().coerceIn(0, 240)
+            val saved = canvas.save()
+            canvas.translate(w * (0.5f + cos(a) * GLOW_X[i]), h * (0.42f + sin(a) * GLOW_Y[i]))
+            canvas.scale(r / 100f, r / 100f)
+            canvas.drawCircle(0f, 0f, 100f, paint)
+            canvas.restoreToCount(saved)
         }
-        val back = c.background
-        drawRect(Brush.verticalGradient(0.5f to back.copy(alpha = 0f), 1f to back.copy(alpha = 0.72f)))
+        canvas.drawRect(0f, h / 2, w, h, paint(android.graphics.LinearGradient(0f, h / 2, 0f, h, back.copy(alpha = 0f).toArgb(), back.copy(alpha = 0.72f).toArgb(), android.graphics.Shader.TileMode.CLAMP)))
     }
 }
 

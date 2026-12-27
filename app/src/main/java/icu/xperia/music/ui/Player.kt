@@ -365,7 +365,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
     BoxWithConstraints(
         Modifier.fillMaxSize().offset { IntOffset(0, pull.value.roundToInt()) }
             .graphicsLayer { clip = pull.value > 0f; shape = RoundedCornerShape(28.dp * (pull.value / 28.dp.toPx()).coerceIn(0f, 1f)) }
-            .drawBehind { drawRect(c.background) }.pointerInput(Unit) { detectTapGestures {} }, // нажатия не проходят вниз
+            .drawBehind { if (!glow) drawRect(c.background) }.pointerInput(Unit) { detectTapGestures {} }, // нажатия не проходят вниз
     ) {
         val g = remember(constraints, density, top, bottom, keyboard) { Places(density, constraints.maxWidth, constraints.maxHeight, top, bottom, keyboard) }
         fun x(px: Float) = with(density) { px.toDp() }
