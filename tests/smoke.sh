@@ -140,6 +140,11 @@ desc() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdc
 desc Поиск; adb exec-out screencap -p > out/tab_search.png; desc Музыка
 adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'text="neon"' || fail "поиск сбросился после другой вкладки"
 
+# Удаление: меню, вопрос, и трек пропадает из списка
+desc Ещё; adb exec-out screencap -p > out/track_menu.png; tap 'Удалить из чата' delete; sleep 2; adb exec-out screencap -p > out/delete.png
+tap Удалить delete2; sleep 2; adb exec-out screencap -p > out/deleted.png
+adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'Ничего не нашлось' || fail "удалённый трек остался в списке"
+
 # Закрыли приложение совсем: трек и место в нём остались
 info() { adb shell dumpsys media_session | grep -A40 "package=$P"; }
 sleep 5; adb shell input keyevent KEYCODE_MEDIA_PAUSE; sleep 2

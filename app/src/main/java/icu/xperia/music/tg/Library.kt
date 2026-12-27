@@ -193,8 +193,33 @@ object Library {
         if (!Demo.on) App.scope.launch { writeCache(track.account, track.chatId) }
     }
 
-    fun delete(track: Track) {
-        Accounts.clientOrNull(track.account)?.post(TdApi.DeleteMessages(track.chatId, longArrayOf(track.messageId), true))
+    /** Удаляет сообщения с треками. У всех, если можно, иначе хотя бы у себя. */
+    suspend fun delete(tracks: List<Track>) {
+        for ((place, group) in tracks.groupBy { it.account to it.chatId }) {
+            val (account, chatId) = place
+            val gone = HashSet<Long>()
+            try {
+                if (Demo.on) { gone += group.map { it.messageId }; continue }
+                val td = Accounts.clientOrNull(account) ?: throw TdException(0, "Аккаунт с этим треком удалён")
+                Chats.ensureLoaded(td, chatId)
+                for (t in group) {
+                    // Без этого Telegram может не знать про старое сообщение и молча ничего не удалить
+                    try { td.send(TdApi.GetMessage(chatId, t.messageId)) } catch (e: TdException) {
+                        if (e.code == 404) { gone += t.messageId; continue } // уже удалили в другом месте
+                        throw e
+                    }
+                    val can = td.send(TdApi.GetMessageProperties(chatId, t.messageId))
+                    if (!can.canBeDeletedForAllUsers && !can.canBeDeletedOnlyForSelf) throw TdException(0, "У тебя нет прав удалять сообщения в этом чате")
+                    td.send(TdApi.DeleteMessages(chatId, longArrayOf(t.messageId), can.canBeDeletedForAllUsers))
+                    gone += t.messageId
+                }
+            } finally {
+                if (gone.isNotEmpty()) {
+                    byChat.value[chatId]?.let { list -> set(account, chatId, list.filterNot { it.messageId in gone }) }
+                    if (!Demo.on) App.scope.launch { writeCache(account, chatId) }
+                }
+            }
+        }
     }
 
     private fun cacheFile(account: Int, chatId: Long) = File(App.instance.filesDir, "library_${account}_$chatId.json")

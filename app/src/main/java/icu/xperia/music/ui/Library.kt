@@ -1,5 +1,9 @@
 package icu.xperia.music.ui
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import icu.xperia.music.tg.human
+import icu.xperia.music.App
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,6 +79,7 @@ fun LibraryScreen() {
     val scan by Shelf.scan.collectAsState()
     val scanError by Shelf.scanError.collectAsState()
     val open = LocalOpen.current
+    val toast = LocalToast.current
     val c = MaterialTheme.colorScheme
     if (chat != 0L && account.chats.none { it.id == chat }) chat = 0L
     // Один и тот же файл может лежать в нескольких чатах, в общем списке он нужен один раз
@@ -166,7 +171,14 @@ fun LibraryScreen() {
     }
     if (naming) NameDialog("Новый плейлист", "", "Создать", { naming = false }) { name -> Shelf.create(name) { id -> open("playlist/$id"); open("fill/$id") } }
     deleting?.let { t ->
-        Confirm("Удалить трек?", "«${t.artist} - ${t.title}» удалится из чата в Telegram у всех участников. Вернуть нельзя.", "Удалить", { deleting = null }) { Library.delete(t) }
+        // В списке трек один, а сообщений с ним может быть несколько: удалить одно значит увидеть его снова
+        val copies = everything.filter { it.uniqueId == t.uniqueId && (chat == 0L || it.chatId == chat) }.ifEmpty { listOf(t) }
+        val many = if (copies.size > 1) " Он лежит там ${plural(copies.size, "раз", "раза", "раз")}, удалятся все." else ""
+        Confirm("Удалить трек?", "«${t.artist} - ${t.title}» удалится из чата в Telegram у всех участников.$many Вернуть нельзя.", "Удалить", { deleting = null }) {
+            App.scope.launch(Dispatchers.Main) {
+                try { Library.delete(copies); toast("Удалено") } catch (e: Exception) { toast("Не удалилось: ${e.human()}") }
+            }
+        }
     }
 }
 
