@@ -1,0 +1,44 @@
+name: APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', .github/workflows/tdlib.yml]
+concurrency: { group: apk, cancel-in-progress: true }
+permissions: { contents: read }
+env:
+  TD_TAG: tdlib-1.8.73
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Plugin API tests
+        run: python tests/test_plugins.py
+      - name: TDLib
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir -p "$RUNNER_TEMP/td" app/libs-tdlib
+          gh release download "$TD_TAG" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/td"
+          (cd "$RUNNER_TEMP/td" && sha256sum -c tdlib-arm64.tar.gz.sha256)
+          tar xzf "$RUNNER_TEMP/td/tdlib-arm64.tar.gz" -C app/libs-tdlib
+      - name: Build
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          ./gradlew :app:assembleRelease --stacktrace
+          "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+          ls -l app/build/outputs/apk/release/
+      - uses: actions/upload-artifact@v4
+        with: { name: XperiaMusic-arm64, path: app/build/outputs/apk/release/*.apk }
+      - uses: actions/upload-artifact@v4
+        with: { name: mapping, path: app/build/outputs/mapping/release/mapping.txt }

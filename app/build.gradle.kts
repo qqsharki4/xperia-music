@@ -1,0 +1,70 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("com.chaquo.python")
+}
+
+// Готовый TDLib (Java-классы и .so) распаковывается сюда, см. .github/workflows/app.yml
+val tdlib = file("libs-tdlib")
+
+android {
+    namespace = "icu.xperia.music"
+    compileSdk = 37
+    defaultConfig {
+        applicationId = "icu.xperia.music"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt() + 1_000_000
+        versionName = "0.1.0"
+        ndk { abiFilters += "arm64-v8a" }
+    }
+    sourceSets["main"].java.srcDir(tdlib.resolve("java"))
+    sourceSets["main"].jniLibs.srcDir(tdlib.resolve("libs"))
+    signingConfigs {
+        create("release") {
+            System.getenv("KEYSTORE_FILE")?.let {
+                storeFile = file(it)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = "music"
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = if (System.getenv("KEYSTORE_FILE") != null) signingConfigs["release"] else signingConfigs["debug"]
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures { compose = true; buildConfig = true }
+    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    lint { checkReleaseBuilds = false }
+}
+
+// Python для плагинов. Версия должна совпадать с python3 на машине сборки
+chaquopy {
+    defaultConfig {
+        version = "3.12"
+        pip { install("requests==2.32.5") }
+    }
+}
+
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended:1.7.8")
+    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.media3:media3-exoplayer:1.11.2")
+    implementation("androidx.media3:media3-session:1.11.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("com.google.zxing:core:3.5.3")
+}

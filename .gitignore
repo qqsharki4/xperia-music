@@ -5,3 +5,4 @@ local.properties
 *.jks
 *.apk
 /app/libs-tdlib/
+__pycache__/

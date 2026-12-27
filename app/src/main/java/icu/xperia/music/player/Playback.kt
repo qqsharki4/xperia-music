@@ -1,0 +1,132 @@
+package icu.xperia.music.player
+
+import android.content.Intent
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import icu.xperia.music.App
+import icu.xperia.music.data.Track
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+
+data class PlayerState(
+    val track: Track? = null,
+    val index: Int = 0,
+    val queue: List<Track> = emptyList(),
+    val playing: Boolean = false,
+    val buffering: Boolean = false,
+    val shuffle: Boolean = false,
+    val repeat: Int = Player.REPEAT_MODE_OFF,
+    val speed: Float = 1f,
+    val artwork: ByteArray? = null,
+    val error: String? = null,
+)
+
+/** Плеер и очередь. Вызывать только из главного потока. */
+@OptIn(UnstableApi::class)
+object Playback {
+    val state = MutableStateFlow(PlayerState())
+
+    val player: ExoPlayer by lazy {
+        ExoPlayer.Builder(App.instance)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(TdDataSource.Factory()))
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build().also {
+                it.addListener(listener)
+                PlayTracker.attach(it)
+            }
+    }
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.contains(Player.EVENT_TIMELINE_CHANGED)) {
+                state.update { s -> s.copy(queue = List(player.mediaItemCount) { player.getMediaItemAt(it).track!! }) }
+            }
+            state.update {
+                it.copy(
+                    track = player.currentMediaItem?.track,
+                    index = player.currentMediaItemIndex,
+                    playing = player.isPlaying,
+                    buffering = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady,
+                    shuffle = player.shuffleModeEnabled,
+                    repeat = player.repeatMode,
+                    speed = player.playbackParameters.speed,
+                    artwork = player.mediaMetadata.artworkData,
+                    error = if (player.playerError == null) null else it.error,
+                )
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            state.update { it.copy(error = error.cause?.message ?: error.message) }
+        }
+    }
+
+    val MediaItem.track: Track? get() = localConfiguration?.tag as? Track
+
+    private fun item(t: Track) = MediaItem.Builder()
+        .setMediaId(t.key).setUri(Uri.parse(t.uri)).setTag(t)
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setIsPlayable(true).build())
+        .build()
+
+    fun play(queue: List<Track>, index: Int) {
+        startService()
+        player.setMediaItems(queue.map(::item), index, 0)
+        player.prepare()
+        player.play()
+    }
+
+    fun shuffleAll(queue: List<Track>) {
+        if (queue.isEmpty()) return
+        player.shuffleModeEnabled = true
+        play(queue, queue.indices.random())
+    }
+
+    fun playNext(t: Track) {
+        if (player.mediaItemCount == 0) play(listOf(t), 0)
+        else player.addMediaItem(player.currentMediaItemIndex + 1, item(t))
+    }
+
+    fun enqueue(t: Track) {
+        if (player.mediaItemCount == 0) play(listOf(t), 0) else player.addMediaItem(item(t))
+    }
+
+    fun toggle() {
+        if (player.playWhenReady && player.playbackState != Player.STATE_ENDED && player.playerError == null) player.pause()
+        else {
+            startService()
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+            if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition(player.currentMediaItemIndex)
+            player.play()
+        }
+    }
+
+    fun cycleRepeat() {
+        player.repeatMode = when (player.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    fun stop() {
+        player.stop()
+        player.clearMediaItems()
+    }
+
+    private fun startService() {
+        App.instance.startService(Intent(App.instance, PlaybackService::class.java))
+    }
+}

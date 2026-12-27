@@ -1,0 +1,44 @@
+package icu.xperia.music
+
+import android.app.Application
+import icu.xperia.music.data.History
+import icu.xperia.music.data.Prefs
+import icu.xperia.music.plugins.PluginHost
+import icu.xperia.music.tg.Library
+import icu.xperia.music.tg.Td
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import java.io.File
+
+class App : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        installCrashLog()
+        Prefs.init(this)
+        History.init(this)
+        Library.init()
+        Td.start()
+        PluginHost.init()
+    }
+
+    /** Падения пишем в файл: на телефоне без компьютера иначе не узнать, что сломалось. */
+    private fun installCrashLog() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                crashFile.writeText("Xperia Music ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), " +
+                    "Android ${android.os.Build.VERSION.RELEASE}, ${android.os.Build.MODEL}\n" + error.stackTraceToString())
+            }
+            previous?.uncaughtException(thread, error)
+        }
+    }
+
+    companion object {
+        lateinit var instance: App
+            private set
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val crashFile: File get() = File(instance.filesDir, "crash.txt")
+    }
+}
