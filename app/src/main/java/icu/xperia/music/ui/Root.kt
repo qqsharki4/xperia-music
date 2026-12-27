@@ -1,17 +1,16 @@
 package icu.xperia.music.ui
 
-import icu.xperia.music.data.Track
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -45,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
@@ -66,10 +66,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import icu.xperia.music.App
 import icu.xperia.music.Demo
+import icu.xperia.music.data.Track
 import icu.xperia.music.player.Playback
 import icu.xperia.music.tg.Accounts
 import icu.xperia.music.tg.Library
@@ -148,6 +153,16 @@ private fun Home() {
     val open: (String) -> Unit = remember { { if (stack.lastOrNull() != it) stack = stack + it } }
     val addTo: (List<Track>) -> Unit = remember { { adding = it } }
     val tabBack = rememberBack(tab != 0) { tab = 0 }
+    // Поле поиска под плеером или другим экраном не должно оставаться активным:
+    // при возврате в приложение Android снова открыл бы ему клавиатуру
+    val focus = LocalFocusManager.current
+    LaunchedEffect(playerOpen, stack, adding) { focus.clearFocus() }
+    val owner = LocalContext.current as? LifecycleOwner
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) focus.clearFocus() }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
     if (Demo.screen == "play" || Demo.screen == "flow") LaunchedEffect(Unit) {
         Playback.play(Library.tracks.value, 1)
         if (Demo.screen == "flow") Playback.player.seekTo(50_000)

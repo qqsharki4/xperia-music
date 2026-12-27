@@ -126,6 +126,10 @@ grep -q 'text="neon"' out/typing.xml || fail "поле поиска потеря
 sleep 3; [ "$(playing)" = state=PLAYING ] || fail "трек из списка не включился"
 tap 'Neon Rain' typing2; sleep 2; [ "$(playing)" = state=PAUSED ] || fail "повторное нажатие не поставило паузу"
 tap 'Neon Rain' typing3; sleep 2; [ "$(playing)" = state=PLAYING ] || fail "третье нажатие не продолжило"
+# Свернули и вернулись: клавиатура сама не вылезает
+adb shell input keyevent HOME; sleep 2; adb shell am start -n $P/.MainActivity >/dev/null; sleep 3
+adb exec-out screencap -p > out/return.png
+adb shell dumpsys input_method | grep -q 'mInputShown=true' && fail "после возврата открылась клавиатура"
 
 # Большой плеер вживую: обложка едет за пальцем, смахивание включает следующий, текст течёт, меню и перемотка работают
 title() { adb shell dumpsys media_session | grep -A40 "package=$P" | grep -m1 -oP 'description=\K[^,]+'; }
