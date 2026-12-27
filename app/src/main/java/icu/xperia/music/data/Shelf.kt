@@ -145,7 +145,7 @@ object Shelf {
         }.sortedWith(compareByDescending<Album> { it.tracks.size }.thenBy { it.title.lowercase() })
 
     /** Первый исполнитель без гостей. */
-    fun mainArtist(s: String): String = s.split(Regex("""(?i)\s*(?:,|;| & | feat\.? | ft\.? | x )\s*""")).first().ifBlank { s }.trim()
+    fun mainArtist(s: String): String = s.split(Regex("""(?i)\s*(?:,|;| feat\.? | ft\.? | x )\s*""")).first().ifBlank { s }.trim()
 
     data class Scan(val done: Int, val total: Int, val found: Int)
 

@@ -19,6 +19,7 @@ object Demo {
 
     /** Экран поверх вкладок, например layer:history. */
     val layer: String? get() = when {
+        screen == "back" -> "history"
         screen == "proxy" || screen == "plugins" -> screen
         screen.startsWith("layer:") -> screen.removePrefix("layer:").replace("|", "\n")
         else -> null

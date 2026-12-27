@@ -53,18 +53,15 @@ for theme in yes no; do
     launch 5
     n=$(echo "$s" | sed 's/layer://; s#/.*##')
     adb exec-out screencap -p > "out/demo_${n}_night_$theme.png"
-    if [ $s = 2 ] && [ $theme = yes ]; then for k in 1 2 3; do adb shell input swipe 540 1700 540 300 600; sleep 1; adb exec-out screencap -p > out/demo_2_$k.png; done; fi
+    if [ $s = 2 ] && [ $theme = yes ]; then for k in 1 2 3 4 5; do adb shell input swipe 540 1450 540 300 500; sleep 1; adb exec-out screencap -p > out/demo_2_$k.png; done; fi
   done
 done
 
-# Жест «назад»: экран тянется за пальцем, отпустил дальше порога и он закрылся
-adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural; sleep 3
+# Жест «назад»: экран тянется за пальцем, под ним виден предыдущий. Отпустил, и он закрылся
 adb shell am force-stop $P
-adb shell "echo layer:history > $D/files/demo_screen.txt; chown -R $U:$U $D/files; restorecon -RF $D"
-launch 6
-adb shell "input motionevent DOWN 2 1200; for x in 40 90 150 220 300 380 460; do input motionevent MOVE \$x 1200; done"
-adb exec-out screencap -p > out/back_half.png
-adb shell "input motionevent UP 460 1200"; sleep 2
+adb shell "echo back > $D/files/demo_screen.txt; chown -R $U:$U $D/files; restorecon -RF $D"
+launch 5
+adb exec-out screencap -p > out/back_half.png; sleep 7
 adb exec-out screencap -p > out/back_done.png; adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/back.xml
 grep -q 'Недавно добавлено' out/back.xml || fail "жест назад не вернул на главную"
 adb shell pidof $P >/dev/null || fail "процесс умер"

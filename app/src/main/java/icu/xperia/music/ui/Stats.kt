@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.ColumnScope
@@ -120,6 +121,7 @@ fun StatsScreen() {
             Message("Пока нечего считать", "Включи музыку, и здесь появятся цифры. Считается только реально прослушанное время", Modifier.heightIn(max = 360.dp))
             return@Column
         }
+        Spacer(Modifier.height(8.dp))
         Card(c.primaryContainer) {
             val soft = c.onPrimaryContainer.copy(alpha = 0.75f)
             val list = remember(n, period) { bars(n.plays, period, today) }
@@ -134,7 +136,7 @@ fun StatsScreen() {
             }
             Chart(list, picked) { picked = if (picked == it) -1 else it }
         }
-        Pair2({ Number("${n.counted}", "прослушиваний", c.secondaryContainer, c.onSecondaryContainer, it) }, { Number("${n.streak}", "дней подряд, рекорд ${n.bestStreak}", c.tertiaryContainer, c.onTertiaryContainer, it) })
+        Pair2({ Number("${n.counted}", "прослушиваний", c.secondaryContainer, c.onSecondaryContainer, it) }, { Number("${n.streak}", if (n.streak in 1..<n.bestStreak || n.streak == 0) "дней подряд, рекорд ${n.bestStreak}" else "дней подряд, это рекорд", c.tertiaryContainer, c.onTertiaryContainer, it) })
         Pair2({ Number("${n.tracks}", "разных треков", c.surfaceContainer, c.onSurface, it) }, { Number("${n.artists}", "исполнителей", c.surfaceContainer, c.onSurface, it) })
         Pair2({ Number(hours(n.perDayMs), "в среднем за день", c.surfaceContainer, c.onSurface, it) }, { Number("${n.skippedPercent}%", "пропущено раньше половины", c.surfaceContainer, c.onSurface, it) })
         n.bestDay?.let { (day, ms) -> Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { Number(hours(ms), "самый музыкальный день: ${day.pretty()}", c.surfaceContainer, c.onSurface, Modifier.fillMaxWidth()) } }
