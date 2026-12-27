@@ -56,6 +56,8 @@ object Playback {
     private val listener = object : Player.Listener {
         override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
             if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) Rhythm.jumped()
+            // Мелкие поправки внутри самого плеера не перемотка
+            if (reason != Player.DISCONTINUITY_REASON_INTERNAL || kotlin.math.abs(new.positionMs - old.positionMs) > 1000) jumps++
         }
 
         override fun onEvents(player: Player, events: Player.Events) {
@@ -92,6 +94,9 @@ object Playback {
 
     /** Только для демо-режима: где стоит ползунок, когда плеер на самом деле молчит. */
     var demoPosition: Long? = null
+
+    /** Сколько раз перематывали или меняли трек. */
+    var jumps = 0; private set
 
     /** Кнопку «дальше» или «назад» держат: скорость временная, в настройках её не показываем. */
     private var rewinding = false

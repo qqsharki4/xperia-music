@@ -206,24 +206,34 @@ private fun DrawScope.sung(row: Verse, fill: Int, now: Long, color: Color) {
     val end = words.getOrNull(k + 1)?.start?.takeIf { it - word.end in 0..250 } ?: word.end
     val done = ((now - word.start).toFloat() / (end - word.start).coerceAtLeast(1)).coerceIn(0f, 1f)
     val text = row.line.text
-    val last = (row.starts[k] + word.text.trimEnd().length - 1).coerceIn(0, text.lastIndex)
-    val from = layout.getBoundingBox(row.starts[k].coerceAtMost(text.lastIndex))
-    val to = layout.getBoundingBox(last)
-    val wrapped = to.top > from.top // очень длинное слово перенеслось на другую строку
-    val split = if (wrapped) layout.getLineRight(layout.getLineForOffset(row.starts[k].coerceAtMost(text.lastIndex))) - from.left else 0f
-    val path = (if (wrapped) split + to.right else to.right - from.left) * done
-    val second = wrapped && path > split
-    val line = layout.getLineForOffset(if (second) last else row.starts[k].coerceAtMost(text.lastIndex))
-    val x = if (second) path - split else from.left + path
-    val top = layout.getLineTop(line)
+    fun first(i: Int) = row.starts[i].coerceIn(0, text.lastIndex)
+    fun last(i: Int) = (row.starts[i] + words[i].text.trimEnd().length - 1).coerceIn(first(i), text.lastIndex)
+    fun lineOf(at: Int) = layout.getLineForOffset(at)
+    // Граница слов: докуда залито полностью и где кончается мягкий край. У соседних слов она общая,
+    // поэтому конец одного и начало другого совпадают, и заливка не отскакивает назад
+    val soft = 6.dp.toPx()
+    fun border(i: Int, line: Int): Offset {
+        val prev = if (i > 0 && lineOf(last(i - 1)) == line) layout.getBoundingBox(last(i - 1)).right else null
+        val next = if (i < words.size && lineOf(first(i)) == line) layout.getBoundingBox(first(i)).left else null
+        val solid = prev ?: (next!! - soft)
+        return Offset(solid, maxOf(next ?: 0f, solid + soft))
+    }
+    val head = lineOf(first(k)); val tail = lineOf(last(k))
+    val from = border(k, head); val to = border(k + 1, tail)
+    var line = head
+    val at = if (head == tail) from + (to - from) * done else {
+        // Очень длинное слово перенеслось: сначала до края первой строки, потом с начала второй
+        val right = layout.getLineRight(head); val left = layout.getLineLeft(tail)
+        val a = right - from.x; val b = to.x - left + soft
+        val path = (a + b) * done
+        if (path <= a) from + (Offset(right, right + soft) - from) * (path / a.coerceAtLeast(1f))
+        else { line = tail; Offset(left - soft, left) + (to - Offset(left - soft, left)) * ((path - a) / b.coerceAtLeast(1f)) }
+    }
+    val top = layout.getLineTop(line); val bottom = layout.getLineBottom(line)
     if (line > 0) clipRect(bottom = top) { drawText(layout, color) }
-    // Мягкий край идёт чуть впереди и к концу слова догоняет его полностью
-    val feather = 12.dp.toPx()
-    val edge = x + feather * done
-    val solid = edge - feather
-    val bottom = layout.getLineBottom(line)
+    val solid = at.x; val edge = maxOf(at.y, solid + 1f)
     if (solid > 0f) clipRect(0f, top, solid, bottom) { drawText(layout, color) }
-    clipRect(solid.coerceAtLeast(0f), top, edge, bottom) { drawText(layout, Brush.horizontalGradient(listOf(color, color.copy(alpha = 0f)), solid, edge), alpha = 1f) }
+    if (edge > 0f) clipRect(solid.coerceAtLeast(0f), top, edge, bottom) { drawText(layout, Brush.horizontalGradient(listOf(color, color.copy(alpha = 0f)), solid, edge), alpha = 1f) }
 }
 
 /** Проигрыш: три точки загораются по очереди. */

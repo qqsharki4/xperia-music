@@ -92,6 +92,7 @@ import androidx.compose.ui.util.lerp
 import icu.xperia.music.player.Playback
 import icu.xperia.music.player.PlayerState
 import icu.xperia.music.player.Rhythm
+import icu.xperia.music.player.Steady
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -186,7 +187,7 @@ internal class PlayClock {
     var bass = 0f; private set
     var beat = 0f; private set
     private var usual = 0f
-    private var exact = 0f
+    private val steady = Steady()
     private var jump = 0f
     private var ready = false
 
@@ -198,12 +199,14 @@ internal class PlayClock {
     fun seek(to: Float) {
         val ms = (to * duration.longValue).toLong()
         Playback.player.seekTo(ms)
-        exact = ms.toFloat(); position.longValue = ms; jump = 0f
+        steady.set(ms.toFloat()); position.longValue = ms; jump = 0f
     }
 
-    private fun snap(ms: Long) {
+    private fun follow(dt: Float, playing: Boolean, speed: Float) {
         val before = fraction
-        exact = ms.toFloat(); position.longValue = ms
+        val leapt = steady.step(dt, real().toFloat(), speed, playing && Playback.demoPosition == null, Playback.jumps)
+        position.longValue = steady.ms.toLong()
+        if (!leapt) return
         val gap = before - raw()
         jump = if (ready && abs(gap) > 0.05f) gap else 0f // ползунок доезжает, а не прыгает
         ready = true
@@ -216,7 +219,8 @@ internal class PlayClock {
             duration.longValue = player?.duration?.takeIf { it > 0 } ?: listedMs
             if (player != null) buffered.floatValue = if (duration.longValue > 0) (player.bufferedPosition.toFloat() / duration.longValue).coerceIn(0f, 1f) else 0f
             if (!playing && jump == 0f && beat < 0.01f && bass < 0.01f) {
-                if (abs(real() - position.longValue) > 40) snap(real()) else delay(120)
+                follow(0f, false, 1f)
+                if (jump == 0f) delay(120)
                 last = 0L
                 continue
             }
@@ -229,16 +233,7 @@ internal class PlayClock {
     }
 
     private fun step(dt: Float, playing: Boolean, speed: Float) {
-        val real = real()
-        if (playing && Playback.demoPosition == null) {
-            exact += dt * speed
-            val off = real - exact
-            if (abs(off) > 350 * maxOf(1f, speed)) snap(real)
-            else {
-                exact += maxOf(off * (dt / 300f), -dt * speed * 0.5f) // назад время не идёт
-                position.longValue = exact.toLong()
-            }
-        } else if (real != position.longValue) snap(real)
+        follow(dt, playing, speed)
         jump *= exp(-dt / 70f)
         if (abs(jump) < 0.001f) jump = 0f
         val level = if (playing) Rhythm.now() else 0f
