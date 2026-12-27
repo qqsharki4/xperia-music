@@ -17,6 +17,7 @@ import icu.xperia.music.App
 import icu.xperia.music.data.AlbumTag
 import icu.xperia.music.data.Shelf
 import icu.xperia.music.data.Track
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
@@ -39,7 +40,7 @@ object Playback {
     val state = MutableStateFlow(PlayerState())
 
     val player: ExoPlayer by lazy {
-        ExoPlayer.Builder(App.instance)
+        ExoPlayer.Builder(App.instance, Rhythm.Factory(App.instance))
             .setMediaSourceFactory(DefaultMediaSourceFactory(TdDataSource.Factory()))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true
@@ -53,7 +54,12 @@ object Playback {
     }
 
     private val listener = object : Player.Listener {
+        override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+            if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) Rhythm.jumped()
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
+            Rhythm.moved(player.isPlaying, player.playbackParameters.speed)
             if (events.contains(Player.EVENT_TIMELINE_CHANGED)) {
                 state.update { s -> s.copy(queue = List(player.mediaItemCount) { player.getMediaItemAt(it).track!! }) }
             }
@@ -65,7 +71,7 @@ object Playback {
                     buffering = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady,
                     shuffle = player.shuffleModeEnabled,
                     repeat = player.repeatMode,
-                    speed = player.playbackParameters.speed,
+                    speed = if (rewinding) it.speed else player.playbackParameters.speed,
                     artwork = player.mediaMetadata.artworkData,
                     error = if (player.playerError == null) null else it.error,
                 )
@@ -86,6 +92,43 @@ object Playback {
 
     /** Только для демо-режима: где стоит ползунок, когда плеер на самом деле молчит. */
     var demoPosition: Long? = null
+
+    /** Кнопку «дальше» или «назад» держат: скорость временная, в настройках её не показываем. */
+    private var rewinding = false
+
+    /** Пока вызов не отменят, быстро крутит вперёд или назад и всё сильнее разгоняется. */
+    suspend fun rewind(direction: Int, onRate: (Float) -> Unit) {
+        val before = player.playbackParameters
+        val steps = if (direction > 0) listOf(4f, 6f, 8f) else listOf(3f, 6f, 12f)
+        var held = 0L
+        rewinding = true
+        try {
+            while (true) {
+                val rate = steps[(held / 2000).toInt().coerceAtMost(2)]
+                onRate(rate)
+                if (direction > 0 && player.isPlaying) player.setPlaybackSpeed(rate)
+                else player.seekTo((player.currentPosition + (direction * rate * 200).toLong()).coerceIn(0, player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE))
+                delay(200)
+                held += 200
+            }
+        } finally {
+            rewinding = false
+            player.playbackParameters = before
+            state.update { it.copy(speed = before.speed) }
+        }
+    }
+
+    /** Переворачивает очередь, играющий трек не прерывается. */
+    fun reverse() {
+        val at = player.currentMediaItemIndex
+        val all = List(player.mediaItemCount) { player.getMediaItemAt(it) }
+        if (all.size < 2) return
+        player.removeMediaItems(at + 1, all.size)
+        player.removeMediaItems(0, at)
+        player.addMediaItems(all.drop(at + 1).reversed())
+        player.moveMediaItem(player.currentMediaItemIndex, player.mediaItemCount - 1)
+        player.addMediaItems(all.take(at).reversed())
+    }
 
     val MediaItem.track: Track? get() = localConfiguration?.tag as? Track
 

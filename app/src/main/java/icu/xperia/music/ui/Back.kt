@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +32,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+
+/** Плеер поверх приложения. Пока он закрывает экран целиком, всё под ним не рисуется. */
+object PlayerSheet {
+    val pull = Animatable(0f)
+    var still by mutableStateOf(false)
+    val covers get() = still && pull.value == 0f
+}
 
 /** Насколько палец утянул экран жестом «назад» (0..1) и с какого края. */
 class BackGesture {
@@ -70,7 +79,7 @@ fun Modifier.follow(g: BackGesture): Modifier = graphicsLayer {
 
 /** Экран поверх остальных: въезжает, тянется за жестом «назад» и уезжает. Сам решает, когда его можно убрать. */
 @Composable
-fun Layer(vertical: Boolean = false, onClosed: () -> Unit, content: @Composable (close: () -> Unit) -> Unit) {
+fun Layer(vertical: Boolean = false, onStill: (Boolean) -> Unit = {}, onClosed: () -> Unit, content: @Composable (close: () -> Unit) -> Unit) {
     var entered by rememberSaveable { mutableStateOf(false) }
     val shown = remember { Animatable(if (entered) 1f else 0f) }
     var leaving by remember { mutableStateOf(false) }
@@ -89,6 +98,8 @@ fun Layer(vertical: Boolean = false, onClosed: () -> Unit, content: @Composable 
         shown.animateTo(1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow))
     }
     val g = rememberBack(!leaving, settle = false, onBack = close)
+    LaunchedEffect(Unit) { snapshotFlow { shown.value >= 1f && g.progress.value == 0f }.collect { onStill(it) } }
+    DisposableEffect(Unit) { onDispose { onStill(false) } }
     Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = (0.45f * shown.value * (1 - 0.5f * g.progress.value)).coerceIn(0f, 1f)) }) {
         Box(
             Modifier.fillMaxSize().graphicsLayer {

@@ -101,5 +101,28 @@ sleep 3; [ "$(playing)" = state=PLAYING ] || fail "трек из списка н
 tap 'Neon Rain' typing2; sleep 2; [ "$(playing)" = state=PAUSED ] || fail "повторное нажатие не поставило паузу"
 tap 'Neon Rain' typing3; sleep 2; [ "$(playing)" = state=PLAYING ] || fail "третье нажатие не продолжило"
 
+# Большой плеер вживую: обложка едет за пальцем, смахивание включает следующий, текст течёт, меню и перемотка работают
+title() { adb shell dumpsys media_session | grep -A40 "package=$P" | grep -m1 -oP 'description=\K[^,]+'; }
+adb shell am force-stop $P
+adb shell "echo flow > $D/files/demo_screen.txt; chown -R $U:$U $D/files; restorecon -RF $D"
+launch 7
+for k in 1 2 3; do adb exec-out screencap -p > out/flow_$k.png; done
+adb shell input tap 770 1762; sleep 2; adb exec-out screencap -p > out/live_cover.png
+[ "$(title)" = Полароид ] || fail "играет не тот трек: $(title)"
+adb shell input motionevent DOWN 800 700; for x in 740 680 600 520; do adb shell input motionevent MOVE $x 700; done
+adb exec-out screencap -p > out/live_drag.png
+adb shell input motionevent MOVE 300 700; adb shell input motionevent UP 300 700; sleep 2
+[ "$(title)" = "Neon Rain" ] || fail "смахивание обложки не переключило трек: $(title)"
+adb exec-out screencap -p > out/live_next.png
+adb shell input motionevent DOWN 760 1600; sleep 1; adb exec-out screencap -p > out/live_hold.png; adb shell input motionevent UP 760 1600; sleep 1
+[ "$(title)" = "Neon Rain" ] || fail "удержание переключило трек"
+adb shell input tap 1000 140; sleep 2; adb exec-out screencap -p > out/live_menu.png; adb shell input keyevent BACK; sleep 1
+adb shell input tap 945 1762; sleep 2; adb exec-out screencap -p > out/live_queue.png
+adb shell input tap 400 300; sleep 3; adb exec-out screencap -p > out/live_find.png; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
+adb shell input motionevent DOWN 540 500; for y in 600 800 1000; do adb shell input motionevent MOVE 540 $y; done; adb exec-out screencap -p > out/live_pull.png
+adb shell input motionevent UP 540 1000; sleep 2; adb exec-out screencap -p > out/live_closed.png
+adb shell pidof $P >/dev/null || fail "процесс умер"; adb shell "test -e $D/files/crash.txt" && fail "crash.txt"
+if ls old/*.apk >/dev/null 2>&1; then . tests/lag.sh; measure new 770 1762 1630; adb install -r -d old/*.apk; measure old 820 142 1630; fi
+
 adb logcat -d > out/logcat.txt
 echo "SMOKE OK"

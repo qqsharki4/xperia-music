@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -134,7 +135,7 @@ private fun withPlayer(screen: String) = screen.substringBefore('/') in setOf("a
 private fun Home() {
     var tab by rememberSaveable { mutableIntStateOf(Demo.screen.toIntOrNull() ?: 0) }
     var stack by rememberSaveable { mutableStateOf(Demo.layer?.let { listOf(it) } ?: emptyList()) }
-    var playerOpen by rememberSaveable { mutableStateOf(Demo.screen in setOf("player", "queue", "lyrics")) }
+    var playerOpen by rememberSaveable { mutableStateOf(Demo.screen in setOf("player", "queue", "lyrics", "flow")) }
     var adding by remember { mutableStateOf<List<Track>?>(null) }
     var bottom by remember { mutableStateOf(0.dp) }
     val state by Playback.state.collectAsState()
@@ -147,9 +148,13 @@ private fun Home() {
     val open: (String) -> Unit = remember { { if (stack.lastOrNull() != it) stack = stack + it } }
     val addTo: (List<Track>) -> Unit = remember { { adding = it } }
     val tabBack = rememberBack(tab != 0) { tab = 0 }
-    if (Demo.screen == "play") LaunchedEffect(Unit) { Playback.play(Library.tracks.value, 1) }
+    if (Demo.screen == "play" || Demo.screen == "flow") LaunchedEffect(Unit) {
+        Playback.play(Library.tracks.value, 1)
+        if (Demo.screen == "flow") Playback.player.seekTo(50_000)
+    }
     CompositionLocalProvider(LocalToast provides toast, LocalBottom provides bottom, LocalOpen provides open, LocalAddTo provides addTo) {
         Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().drawWithContent { if (!PlayerSheet.covers) drawContent() }) {
             AnimatedContent(tab, Modifier.follow(tabBack), transitionSpec = {
                 (fadeIn() + slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it / 24 }) togetherWith fadeOut()
             }, label = "tab") { t ->
@@ -194,7 +199,8 @@ private fun Home() {
                     Box(Modifier.padding(top = 8.dp)) { NavBar(tab) { tab = it } }
                 }
             }
-            if (playerOpen && state.track != null) Layer(vertical = true, onClosed = { playerOpen = false }) { close -> PlayerScreen(state, close) }
+            }
+            if (playerOpen && state.track != null) Layer(vertical = true, onStill = { PlayerSheet.still = it }, onClosed = { playerOpen = false; scope.launch { PlayerSheet.pull.snapTo(0f) } }) { close -> PlayerScreen(state, close) }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (bar && !playerOpen) bottom else 24.dp))
             adding?.let { AddToSheet(it) { adding = null } }
         }

@@ -1,78 +1,91 @@
 package icu.xperia.music.ui
 
-import icu.xperia.music.data.Shelf
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.runtime.collectAsState
-import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.foundation.clickable
+import android.graphics.BitmapShader
+import android.graphics.Camera
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Shader
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -82,37 +95,54 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import icu.xperia.music.Demo
+import icu.xperia.music.data.Prefs
+import icu.xperia.music.data.Shelf
 import icu.xperia.music.data.Track
 import icu.xperia.music.player.Playback
 import icu.xperia.music.player.PlayerState
+import icu.xperia.music.tg.Accounts
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.sin
+import kotlin.math.sign
 
 /** Позиция и длительность в миллисекундах. */
 @Composable
@@ -171,116 +201,6 @@ private fun PlayButton(state: PlayerState, modifier: Modifier, playingCorner: In
 }
 
 @Composable
-fun PlayerScreen(state: PlayerState, onClose: () -> Unit) {
-    val track = state.track ?: return
-    val c = MaterialTheme.colorScheme
-    val scope = rememberCoroutineScope()
-    var stage by rememberSaveable { mutableStateOf(Demo.screen.takeIf { it == "queue" || it == "lyrics" }.orEmpty()) }
-    val pull = remember { Animatable(0f) }
-    val stageBack = rememberBack(stage.isNotEmpty()) { stage = "" }
-    val open = LocalOpen.current
-    val addTo = LocalAddTo.current
-    val lists by Shelf.playlists.collectAsState()
-    val liked = lists.find { it.id == Shelf.FAVORITES }?.tracks.orEmpty().any { it.uniqueId == track.uniqueId }
-    val artist = { onClose(); open("artist/${Shelf.mainArtist(track.artist)}") }
-
-    // Обложку можно тянуть: вбок переключает трек, вниз закрывает плеер
-    val gestures = Modifier.pointerInput(Unit) {
-        var sum = Offset.Zero
-        detectDragGestures(
-            onDragStart = { sum = Offset.Zero },
-            onDragCancel = { scope.launch { pull.animateTo(0f) } },
-            onDragEnd = {
-                val sideways = abs(sum.x) > abs(sum.y)
-                val closing = !sideways && sum.y > 160.dp.toPx()
-                when {
-                    sideways && sum.x < -size.width / 5 -> Playback.player.seekToNext()
-                    sideways && sum.x > size.width / 5 -> Playback.player.seekToPreviousMediaItem()
-                    closing -> onClose()
-                }
-                if (!closing) scope.launch { pull.animateTo(0f, spring(0.8f, Spring.StiffnessMediumLow)) }
-            },
-        ) { change, delta ->
-            change.consume()
-            sum += delta
-            if (abs(sum.y) > abs(sum.x)) scope.launch { pull.snapTo(sum.y.coerceAtLeast(0f)) }
-        }
-    }
-
-    Box(Modifier.fillMaxSize().offset { IntOffset(0, pull.value.roundToInt()) }.clip(RoundedCornerShape(if (pull.value > 0) 32.dp else 0.dp)).background(c.surface)
-        // Не пропускаем нажатия на экран под плеером
-        .pointerInput(Unit) { detectTapGestures {} }) {
-        Glow(track, state)
-        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp)) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Round(Icons.Rounded.KeyboardArrowDown, "Свернуть", false, onClose)
-                Text(when (stage) { "queue" -> "Очередь"; "lyrics" -> "Текст"; else -> "Сейчас играет" }, Modifier.weight(1f).padding(start = 52.dp), textAlign = TextAlign.Center, maxLines = 1, style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
-                Round(Icons.Rounded.Lyrics, "Текст песни", stage == "lyrics") { stage = if (stage == "lyrics") "" else "lyrics" }
-                Round(Icons.AutoMirrored.Rounded.QueueMusic, "Очередь", stage == "queue") { stage = if (stage == "queue") "" else "queue" }
-            }
-            AnimatedContent(stage, Modifier.weight(1f).fillMaxWidth().follow(stageBack), transitionSpec = {
-                (fadeIn() + scaleIn(initialScale = 0.94f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.94f))
-            }, label = "stage") { shown ->
-                if (shown.isNotEmpty()) Column(Modifier.fillMaxSize()) {
-                    Row(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                        Cover(track, RoundedCornerShape(16.dp), Modifier.size(60.dp), state.artwork)
-                        Titles(track, compact = true, onArtist = artist)
-                    }
-                    if (shown == "queue") Queue(state) else LyricsPane(track)
-                } else Column(Modifier.fillMaxSize().then(gestures)) {
-                    Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), Alignment.Center) {
-                        val scale by animateFloatAsState(if (state.playing) 1f else 0.86f, spring(0.62f, Spring.StiffnessLow), label = "scale")
-                        val corner by animateDpAsState(if (state.playing) 32.dp else 56.dp, label = "corner")
-                        AnimatedContent(track, transitionSpec = {
-                            (fadeIn() + scaleIn(spring(0.7f, Spring.StiffnessMediumLow), 0.85f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.9f))
-                        }, contentKey = { it.key }, label = "cover") { t ->
-                            Cover(t, RoundedCornerShape(corner), Modifier.graphicsLayer { scaleX = scale; scaleY = scale }.aspectRatio(1f, matchHeightConstraintsFirst = false),
-                                if (t.key == track.key) state.artwork else null)
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Titles(track, compact = false, Modifier.weight(1f), artist)
-                        Round(Icons.AutoMirrored.Rounded.PlaylistAdd, "В плейлист", false) { addTo(listOf(track)) }
-                        Round(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Убрать из любимого" else "В любимое", liked) { Shelf.toggleFavorite(track) }
-                    }
-                }
-            }
-            state.error?.let { Text(it, Modifier.padding(top = 8.dp), color = c.error, style = MaterialTheme.typography.bodySmall) }
-
-            val p = progress(state)
-            var drag by remember(track.key) { mutableFloatStateOf(-1f) }
-            val shown = if (drag >= 0) drag else fraction(p)
-            WavySeekBar(shown, state.playing, { drag = it }) { Playback.player.seekTo((it * p.second).toLong()); drag = -1f }
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Text(time((shown * p.second).toLong()), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
-                Text(time(p.second), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
-            }
-            Transport(state)
-            Modes(state)
-        }
-    }
-}
-
-/** Мягкое свечение цветами обложки за верхней частью плеера. */
-@Composable
-private fun Glow(track: Track, state: PlayerState) {
-    if (android.os.Build.VERSION.SDK_INT < 31) return // размытия до Android 12 нет
-    val image = rememberCover(track, state.artwork) ?: return
-    val surface = MaterialTheme.colorScheme.surface
-    Box(Modifier.fillMaxWidth().aspectRatio(0.8f)) {
-        Image(image, null, Modifier.fillMaxSize().blur(80.dp).graphicsLayer { alpha = 0.5f }, contentScale = ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(surface.copy(alpha = 0.25f), surface.copy(alpha = 0.7f), surface))))
-    }
-}
-
-@Composable
-private fun Titles(track: Track, compact: Boolean, modifier: Modifier = Modifier, onArtist: () -> Unit) = Column(modifier) {
-    val t = MaterialTheme.typography
-    Text(track.title, Modifier.basicMarquee(), style = if (compact) t.titleLarge else t.headlineLarge, maxLines = 1)
-    Text(track.artist, Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onArtist), style = if (compact) t.bodyMedium else t.titleLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-}
-
-@Composable
 fun Round(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val back by animateColorAsState(if (on) c.primary else c.surfaceContainerHighest.copy(alpha = 0.6f), label = "round")
@@ -289,120 +209,509 @@ fun Round(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Нажатая кнопка раздаётся вширь и теснит соседей. */
-@Composable
-private fun Transport(state: PlayerState) {
-    val c = MaterialTheme.colorScheme
-    val sources = remember { List(3) { MutableInteractionSource() } }
-    val weights = sources.mapIndexed { i, s ->
-        val pressed by s.collectIsPressedAsState()
-        val base = if (i == 1) 1.5f else 1f
-        animateFloatAsState(if (pressed) base + 0.35f else base, spring(0.5f, Spring.StiffnessMedium), label = "weight").value
-    }
-    @Composable
-    fun Side(i: Int, icon: ImageVector, label: String, modifier: Modifier, action: () -> Unit) = Box(
-        modifier.height(84.dp).clip(RoundedCornerShape(28.dp)).background(c.secondaryContainer).combinedClickable(sources[i], ripple(), onClick = action),
-        Alignment.Center,
-    ) { Icon(icon, label, Modifier.size(36.dp), c.onSecondaryContainer) }
+// ---------- Большой плеер ----------
 
-    Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(8.dp)) {
-        Side(0, Icons.Rounded.SkipPrevious, "Назад", Modifier.weight(weights[0])) { Playback.player.seekToPrevious() }
-        PlayButton(state, Modifier.weight(weights[1]).height(84.dp), 28, 42, 44, sources[1])
-        Side(2, Icons.Rounded.SkipNext, "Дальше", Modifier.weight(weights[2])) { Playback.player.seekToNext() }
+private const val COVER = 0
+private const val LYRICS = 1
+private const val QUEUE = 2
+
+/** Где что стоит, в пикселях. Обложка забирает всё свободное место, управление всегда внизу на одних и тех же расстояниях. */
+private class Places(d: Density, val width: Int, height: Int, top: Int, bottom: Int, keyboard: Int) {
+    val typing = keyboard > 0
+    val wide = width > height
+    private val u = d.density
+    private val pane = if (wide) width / 2f else 0f // лёжа управление справа
+    val left = pane + 20 * u
+    val right = width - 20 * u
+    val header = top.toFloat()
+    val headerBottom = top + 56 * u
+    val stageTop = headerBottom + 8 * u
+    val stageWidth = if (wide && !typing) width / 2f else width.toFloat()
+    val stageBottom: Float
+    val coverLeft: Float
+    val coverTop: Float
+    val cover: Float
+    val title: Float
+    val line: Float
+    val times: Float
+    val transport: Float
+    val toolbar: Float
+    val small = 50 * u
+
+    init {
+        val floor = height - bottom - 8 * u
+        val lowest = floor - 56 * u
+        if (wide) {
+            val lift = ((lowest - (8 + 72 + 12 + 18 + 14 + 9 + 24 + 50) * u - headerBottom) / 2).coerceAtLeast(0f)
+            toolbar = lowest - lift
+            transport = toolbar - (8 + 72) * u
+            times = transport - (12 + 18) * u
+            cover = minOf(width / 2f - 40 * u, floor - headerBottom - 16 * u).coerceAtLeast(0f)
+            coverLeft = (width / 2f - cover) / 2
+            coverTop = headerBottom + (floor - headerBottom - cover) / 2
+        } else {
+            val under = (24 + 50 + 24 + 9 + 14 + 18 + 12 + 72 + 8) * u
+            val first = headerBottom + 16 * u
+            val full = width - 40 * u
+            val spare = (lowest - first - under - full).coerceAtLeast(0f)
+            toolbar = lowest - minOf(spare / 4, 12 * u)
+            cover = minOf(full, toolbar - under - first).coerceAtLeast(0f)
+            val extra = (toolbar - first - cover - under).coerceAtLeast(0f)
+            val above = minOf(extra, 12 * u)
+            transport = toolbar - 8 * u - minOf(extra - above, 32 * u) - 72 * u
+            times = transport - 12 * u - above - 18 * u
+            coverLeft = (width - cover) / 2
+            coverTop = headerBottom + (times - (14 + 9 + 24 + 50) * u - headerBottom - cover) / 2
+        }
+        line = times - 14 * u
+        title = line - (9 + 24 + 50) * u
+        stageBottom = if (typing) height - keyboard - 16 * u else if (wide) height - bottom - 16 * u else title - 16 * u
+    }
+}
+
+/** Обложка, готовая к рисованию со скруглением. */
+private class Art(image: ImageBitmap) {
+    private val bitmap = image.asAndroidBitmap().apply { setHasMipMap(true); prepareToDraw() }
+    private val shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).also { it.shader = shader }
+    private val matrix = Matrix()
+    fun draw(canvas: android.graphics.Canvas, x: Float, y: Float, side: Float, r: Float, alpha: Float) {
+        val scale = side / minOf(bitmap.width, bitmap.height)
+        matrix.setScale(scale, scale)
+        matrix.postTranslate(x + (side - bitmap.width * scale) / 2, y + (side - bitmap.height * scale) / 2)
+        shader.setLocalMatrix(matrix)
+        paint.alpha = (alpha * 255).roundToInt().coerceIn(0, 255)
+        canvas.drawRoundRect(x, y, x + side, y + side, r, r, paint)
+    }
+}
+
+/** Лента обложек: соседние едут рядом под пальцем и при переключении кнопками. */
+private class Reel(private val scope: CoroutineScope) {
+    var shown by mutableStateOf<Track?>(null)
+    var leaving by mutableStateOf<Track?>(null)
+    var direction = 1
+    var pending = 0
+    var offset by mutableFloatStateOf(0f)
+    var swap by mutableFloatStateOf(1f)
+    var tilt by mutableFloatStateOf(0f)
+    private var index = 0
+    private var job: Job? = null
+    private var lean: Job? = null
+
+    fun hold() { job?.cancel(); if (swap < 1f) { swap = 1f }; leaving = null }
+
+    fun settle() { job?.cancel(); job = scope.launch { animate(offset, 0f, 0f, moving()) { v, _ -> offset = v }; leaving = null } }
+
+    /** Просили переключить. Если трек так и не сменился (конец очереди), обложка вернётся. */
+    fun ask(to: Int) { pending = to; job?.cancel(); job = scope.launch { delay(500); pending = 0; animate(offset, 0f, 0f, moving()) { v, _ -> offset = v } } }
+
+    fun lean(to: Float) { lean?.cancel(); lean = scope.launch { animate(tilt, to, 0f, spring(0.75f, 380f)) { v, _ -> tilt = v } } }
+
+    fun show(t: Track, at: Int, page: Float, small: Boolean) {
+        val old = shown
+        if (old?.key == t.key) { shown = t; index = at; return }
+        direction = if (pending != 0) pending else if (at >= index) 1 else -1
+        pending = 0; index = at; shown = t
+        if (old == null) return
+        job?.cancel()
+        leaving = old
+        if (small) {
+            offset = 0f; swap = 0f
+            job = scope.launch { animate(0f, 1f, 0f, moving()) { v, _ -> swap = v }; swap = 1f; leaving = null }
+        } else {
+            offset += direction * page
+            settle()
+        }
     }
 }
 
 @Composable
-private fun Modes(state: PlayerState) {
-    val c = MaterialTheme.colorScheme
-    @Composable
-    fun Segment(on: Boolean, left: Int, right: Int, modifier: Modifier, action: () -> Unit, content: @Composable (Color) -> Unit) {
-        val back by animateColorAsState(if (on) c.tertiaryContainer else c.surfaceContainerHigh, label = "mode")
-        val l by animateDpAsState(if (on) 24.dp else left.dp, label = "l")
-        val r by animateDpAsState(if (on) 24.dp else right.dp, label = "r")
-        Box(modifier.bouncy(RoundedCornerShape(l, r, r, l), onClick = action).background(back).height(48.dp), Alignment.Center) {
-            content(if (on) c.onTertiaryContainer else c.onSurfaceVariant)
-        }
-    }
-    val speeds = listOf(1f, 1.25f, 1.5f, 0.75f)
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp), Arrangement.spacedBy(3.dp)) {
-        Segment(state.shuffle, 24, 8, Modifier.weight(1f), { Playback.player.shuffleModeEnabled = !state.shuffle }) { Icon(Icons.Rounded.Shuffle, "Вперемешку", tint = it) }
-        Segment(state.speed != 1f, 8, 8, Modifier.weight(1f), { Playback.player.setPlaybackSpeed(speeds[(speeds.indexOf(state.speed) + 1) % speeds.size]) }) {
-            Text("${state.speed.toString().removeSuffix(".0")}×", color = it, style = MaterialTheme.typography.titleMedium)
-        }
-        Segment(state.repeat != Player.REPEAT_MODE_OFF, 8, 24, Modifier.weight(1f), Playback::cycleRepeat) {
-            Icon(if (state.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Повтор", tint = it)
-        }
-    }
+fun PlayerScreen(state: PlayerState, onClose: () -> Unit) {
+    // Размеры как в макете, крупный системный шрифт раскладку не ломает
+    val real = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(real.density, 1f)) { Sheet(state, onClose) }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Queue(state: PlayerState) {
-    val list = rememberLazyListState()
-    val c = MaterialTheme.colorScheme
-    LaunchedEffect(Unit) { list.scrollToItem((state.index - 1).coerceAtLeast(0)) }
-    LazyColumn(Modifier.fillMaxSize().clip(RoundedCornerShape(26.dp)), list, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        itemsIndexed(state.queue) { i, t ->
-            val on = i == state.index
-            Row(
-                Modifier.fillMaxWidth().bouncy(RoundedCornerShape(if (on) 24.dp else 8.dp)) { if (on) Playback.toggle() else { Playback.player.seekToDefaultPosition(i); Playback.player.play() } }
-                    .background(if (on) c.primaryContainer else c.surfaceContainer.copy(alpha = 0.8f)).padding(8.dp),
-                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-            ) {
-                Cover(t, RoundedCornerShape(12.dp), Modifier.size(44.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                    Text(t.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                }
-                if (on) Box(Modifier.size(48.dp), Alignment.Center) { Equalizer(state.playing, c.primary) }
-                else IconButton({ if (i < Playback.player.mediaItemCount) Playback.player.removeMediaItem(i) }) { Icon(Icons.Rounded.Close, "Убрать", tint = c.onSurfaceVariant) }
-            }
-        }
-    }
-}
+private fun Sheet(state: PlayerState, onClose: () -> Unit) {
+    val track = state.track ?: return
+    val c = rememberPlayerColors()
+    val clock = rememberClock(state)
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val open = LocalOpen.current
+    var mode by rememberSaveable { mutableIntStateOf(when (Demo.screen) { "queue" -> QUEUE; "lyrics", "flow" -> LYRICS; else -> COVER }) }
+    var settings by remember { mutableStateOf(false) }
+    var about by remember { mutableStateOf(false) }
+    var rate by remember { mutableFloatStateOf(0f) } // идёт перемотка удержанием
+    val stageBack = rememberBack(mode != COVER) { mode = COVER }
+    val glow by Prefs.glow.collectAsState()
+    val pull = PlayerSheet.pull
+    val lists by Shelf.playlists.collectAsState()
+    val liked = lists.find { it.id == Shelf.FAVORITES }?.tracks.orEmpty().any { it.uniqueId == track.uniqueId }
 
-/** Волна слева от ручки, прямая справа. На паузе волна распрямляется. */
-@Composable
-private fun WavySeekBar(value: Float, playing: Boolean, onDrag: (Float) -> Unit, onDone: (Float) -> Unit) {
-    var held by remember { mutableStateOf(false) }
-    val amplitude by animateFloatAsState(if (playing && !held) 1f else 0f, spring(0.7f, Spring.StiffnessLow), label = "amplitude")
-    val handle by animateDpAsState(if (held) 44.dp else 32.dp, spring(0.5f, Spring.StiffnessMedium), label = "handle")
-    val phase by rememberInfiniteTransition(label = "wave").animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "phase")
-    val active = MaterialTheme.colorScheme.primary
-    val rest = MaterialTheme.colorScheme.surfaceContainerHighest
-    val drag by rememberUpdatedState(onDrag)
-    val done by rememberUpdatedState(onDone)
-    Canvas(
-        Modifier.fillMaxWidth().padding(top = 10.dp).height(52.dp)
-            .pointerInput(Unit) { detectTapGestures { done((it.x / size.width).coerceIn(0f, 1f)) } }
-            .pointerInput(Unit) {
-                var last = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { held = true; last = (it.x / size.width).coerceIn(0f, 1f); drag(last) },
-                    onDragEnd = { held = false; done(last) }, onDragCancel = { held = false; done(last) },
-                ) { change, _ ->
-                    last = (change.position.x / size.width).coerceIn(0f, 1f)
-                    drag(last)
-                }
-            }
+    val m = animateFloatAsState(if (mode == COVER) 0f else 1f, moving(), label = "mode")
+    val words = animateFloatAsState(if (mode == LYRICS) 1f else 0f, fading(), label = "lyrics")
+    val list = animateFloatAsState(if (mode == QUEUE) 1f else 0f, fading(), label = "queue")
+    val showWords by remember { derivedStateOf { words.value > 0.01f } }
+    val showList by remember { derivedStateOf { list.value > 0.01f } }
+
+    val top = WindowInsets.statusBars.getTop(density)
+    val bottom = WindowInsets.navigationBars.getBottom(density)
+    val keyboard = if (mode == QUEUE) WindowInsets.imeAnimationTarget.getBottom(density) else 0
+
+    BoxWithConstraints(
+        Modifier.fillMaxSize().offset { IntOffset(0, pull.value.roundToInt()) }
+            .graphicsLayer { clip = pull.value > 0f; shape = RoundedCornerShape((pull.value / 28.dp.toPx()).coerceIn(0f, 1f) * 28.dp) }
+            .drawBehind { drawRect(c.background) }.pointerInput(Unit) { detectTapGestures {} }, // нажатия не проходят вниз
     ) {
-        val mid = size.height / 2
-        val line = 8.dp.toPx(); val half = line / 2; val gap = 9.dp.toPx()
-        val x = (size.width * value).coerceIn(half, size.width - half)
-        if (x + gap + half < size.width - half) drawLine(rest, Offset(x + gap + half, mid), Offset(size.width - half, mid), line, StrokeCap.Round)
-        val end = x - gap - half
-        if (end > half) {
-            val length = 34.dp.toPx(); val height = 5.dp.toPx() * amplitude
-            val path = Path()
-            var i = half
-            while (true) {
-                val y = mid + sin(i / length * 2 * PI.toFloat() - phase) * height
-                if (i == half) path.moveTo(i, y) else path.lineTo(i, y)
-                if (i >= end) break
-                i = (i + 2f).coerceAtMost(end)
-            }
-            drawPath(path, active, style = Stroke(line, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val g = remember(constraints, density, top, bottom, keyboard) { Places(density, constraints.maxWidth, constraints.maxHeight, top, bottom, keyboard) }
+        fun x(px: Float) = with(density) { px.toDp() }
+        fun Modifier.at(left: Float, y: Float) = offset { IntOffset(left.roundToInt(), y.roundToInt()) }
+
+        if (glow) Glow(c, clock) { m.value.coerceIn(0f, 1f) }
+
+        // Обложки. Тянуть вбок: другой трек. Тянуть вниз: закрыть
+        val page = g.cover + 24 * density.density
+        val reel = remember { Reel(scope) }
+        LaunchedEffect(track, page) { reel.show(track, state.index, page, mode != COVER) }
+        val around = remember(state.queue, state.index, state.shuffle, state.repeat) {
+            val p = Playback.player
+            val real = p.mediaItemCount > 0
+            (if (real) p.previousMediaItemIndex else state.index - 1).let(state.queue::getOrNull) to (if (real) p.nextMediaItemIndex else state.index + 1).let(state.queue::getOrNull)
         }
-        drawLine(active, Offset(x, mid - handle.toPx() / 2), Offset(x, mid + handle.toPx() / 2), 5.dp.toPx(), StrokeCap.Round)
+        Covers(reel, track, around, state, c, g, m, page)
+        val place by rememberUpdatedState(Triple(mode == COVER, around, page))
+        Box(Modifier.size(x(g.width.toFloat()), x(if (g.wide) constraints.maxHeight.toFloat() else g.line - 24 * density.density)).pointerInput(Unit) {
+            var sum = Offset.Zero
+            var sideways = false
+            var start = 0f
+            val speed = VelocityTracker()
+            detectDragGestures(
+                onDragStart = { sum = Offset.Zero; speed.resetTracking(); reel.hold(); start = reel.offset },
+                onDragCancel = { reel.settle(); reel.lean(0f); scope.launch { pull.animateTo(0f, moving()) } },
+                onDragEnd = {
+                    val v = speed.calculateVelocity()
+                    val fling = 600.dp.toPx()
+                    reel.lean(0f)
+                    if (sideways) {
+                        val (_, near, wide) = place
+                        val to = when {
+                            v.x < -fling || reel.offset < -wide * 0.3f && v.x < fling -> 1
+                            v.x > fling || reel.offset > wide * 0.3f && v.x > -fling -> -1
+                            else -> 0
+                        }
+                        if (to != 0 && (if (to > 0) near.second else near.first) != null) {
+                            haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                            reel.ask(to)
+                            if (to > 0) Playback.player.seekToNextMediaItem() else Playback.player.seekToPreviousMediaItem()
+                        } else reel.settle()
+                    } else if (pull.value > 160.dp.toPx() || v.y > 1200.dp.toPx() && pull.value > 24.dp.toPx()) onClose()
+                    else scope.launch { pull.animateTo(0f, moving()) }
+                },
+            ) { change, delta ->
+                change.consume()
+                speed.addPointerInputChange(change)
+                val (moves, near, wide) = place
+                if (sum == Offset.Zero) sideways = moves && abs(delta.x) > abs(delta.y)
+                sum += delta
+                if (sideways) {
+                    val raw = start + sum.x
+                    val blocked = if (raw < 0) near.second == null else near.first == null
+                    val rubber = 56.dp.toPx()
+                    reel.offset = if (blocked) sign(raw) * rubber * abs(raw) / (abs(raw) + rubber * 2) else raw.coerceIn(-wide, wide)
+                    reel.lean((speed.calculateVelocity().x / 2400.dp.toPx()).coerceIn(-1f, 1f) * 10f)
+                } else scope.launch { pull.snapTo(sum.y.coerceAtLeast(0f)) }
+            }
+        })
+
+        // Шапка: откуда музыка и какой трек по счёту
+        Row(Modifier.at(0f, g.header).fillMaxWidth().height(56.dp).padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Key(Glyphs.down, "Свернуть", c, onClick = onClose)
+            Column(Modifier.weight(1f)) {
+                val source = Accounts.get(track.account)?.chats?.find { it.id == track.chatId }?.title ?: if (track.messageId == 0L) "Из поиска" else "Музыка"
+                Line(source, plain(16, 600, TextAlign.Center), Modifier.fillMaxWidth()) { c.text }
+                val number = if (state.queue.size > 1) "Трек ${state.index + 1} из ${state.queue.size}" else null
+                (state.error?.let { "Ошибка: $it" } ?: number)?.let { Line(it, plain(13, 400, TextAlign.Center), Modifier.fillMaxWidth().padding(top = 1.dp)) { c.second } }
+            }
+            Box {
+                var menu by remember { mutableStateOf(false) }
+                Key(Glyphs.more, "Ещё", c) { menu = true }
+                DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(20.dp)) {
+                    // Экран альбома или исполнителя открывается под плеером, поэтому плеер уходит
+                    CompositionLocalProvider(LocalOpen provides { onClose(); open(it) }) {
+                        TrackMenu(track, { menu = false }) {
+                            Item("О файле") { menu = false; about = true }
+                            Item("Настройки плеера") { menu = false; settings = true }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Текст и очередь появляются на месте обложки, а она уезжает к названию
+        val stage = Modifier.at(0f, g.stageTop).size(x(g.stageWidth), x((g.stageBottom - g.stageTop).coerceAtLeast(64 * density.density)))
+        fun Modifier.panel(shown: () -> Float) = follow(stageBack).graphicsLayer {
+            val t = m.value.coerceIn(0f, 1f)
+            alpha = shown().coerceIn(0f, 1f) * t * t * (3 - 2 * t)
+            translationY = (1 - shown()) * 16.dp.toPx()
+        }
+        if (mode == LYRICS || showWords) Box(stage.panel { words.value }) { LyricsPane(track, clock, c) }
+        if (mode == QUEUE || showList) Box(stage.panel { list.value }) { Queue(state, c) }
+
+        if (!g.typing) {
+            // Название сдвигается вправо, когда обложка встаёт рядом
+            fun Modifier.beside(extra: Int = 0) = layout { child, _ ->
+                val shift = ((g.small + 16.dp.toPx()) * m.value).roundToInt()
+                val w = (g.right - g.left - 48.dp.toPx()).roundToInt()
+                val p = child.measure(Constraints.fixedWidth((w - shift + extra * 2).coerceAtLeast(0)))
+                layout(w, p.height) { p.place(shift - extra, 0) }
+            }
+            val change: @Composable (String, @Composable (String) -> Unit) -> Unit = { text, line ->
+                AnimatedContent(text, transitionSpec = {
+                    val d = reel.direction
+                    (fadeIn(tween(220, 60)) + slideInHorizontally(moving()) { it / 6 * d }) togetherWith (fadeOut(tween(140)) + slideOutHorizontally(moving()) { -it / 6 * d })
+                }, label = "title") { line(it) }
+            }
+            Box(Modifier.at(g.left, g.title).beside()) { change(track.title) { Line(it, plain(20, 600), Modifier.fillMaxWidth().height(28.dp)) { c.text } } }
+            Box(Modifier.at(g.left, g.title + 26 * density.density).beside(with(density) { 6.dp.roundToPx() })) {
+                change(track.artist) {
+                    Row { Line(it, plain(15, 400), Modifier.clip(RoundedCornerShape(8.dp)).clickable { onClose(); open("artist/${Shelf.mainArtist(track.artist)}") }.padding(horizontal = 6.dp, vertical = 4.dp)) { c.second } }
+                }
+            }
+            Key(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Убрать из любимого" else "В любимое", c,
+                Modifier.at(g.right - 40 * density.density, g.title + 5 * density.density), corner = 8.dp, on = liked) { haptic.performHapticFeedback(HapticFeedbackType.ContextClick); Shelf.toggleFavorite(track) }
+
+            val span = Modifier.width(x(g.right - g.left))
+            SeekBar(clock, state.playing, c, Modifier.at(g.left, g.line - 52 * density.density).then(span))
+            Times(clock, c, Modifier.at(g.left, g.times).then(span))
+
+            Row(Modifier.at(g.left, g.transport).then(span).height(72.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Key(Glyphs.shuffle, "Вперемешку", c, glyph = 28.dp, corner = 8.dp, on = state.shuffle, dot = true) { Playback.player.shuffleModeEnabled = !state.shuffle }
+                Transport(state, c, onSkip = { to ->
+                    reel.pending = to
+                    scope.launch { delay(500); reel.pending = 0 }
+                    if (to > 0) Playback.player.seekToNext() else { if (Playback.player.currentPosition > 3000) reel.pending = 0; Playback.player.seekToPrevious() }
+                }, onRate = { rate = it })
+                Key(if (state.repeat == Player.REPEAT_MODE_ONE) Glyphs.repeatOne else Glyphs.repeatAll, "Повтор", c, glyph = 28.dp, corner = 8.dp, on = state.repeat != Player.REPEAT_MODE_OFF, dot = true) { Playback.cycleRepeat() }
+            }
+            Row(Modifier.at(g.left, g.toolbar).then(span).height(56.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Box {
+                    var menu by remember { mutableStateOf(false) }
+                    SpeedKey(state.speed, c, { menu = true }) {
+                        val next = listOf(1f, 1.5f, 2f).firstOrNull { it > state.speed + 0.05f } ?: 1f
+                        Playback.player.setPlaybackSpeed(next)
+                    }
+                    DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(20.dp)) {
+                        for (v in listOf(0.5f, 1f, 1.2f, 1.5f, 1.7f, 2f)) Item(speedText(v) + if (abs(v - state.speed) < 0.01f) "  •" else "") { menu = false; Playback.player.setPlaybackSpeed(v) }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Segment(Icons.Rounded.FormatQuote, "Текст песни", c, mode == LYRICS, left = true) { mode = if (mode == LYRICS) COVER else LYRICS }
+                    Segment(Glyphs.queue, "Очередь", c, mode == QUEUE, left = false) { mode = if (mode == QUEUE) COVER else QUEUE }
+                }
+            }
+            // Плашка со скоростью перемотки над кнопками
+            val plate = animateFloatAsState(if (rate != 0f) 1f else 0f, moving(), label = "plate")
+            var last by remember { mutableFloatStateOf(0f) }
+            if (rate != 0f) last = rate
+            Box(Modifier.at(g.left, g.transport - 44 * density.density).then(span).graphicsLayer {
+                alpha = plate.value.coerceIn(0f, 1f); translationY = 15.dp.toPx() * (1 - plate.value); scaleX = 0.6f + 0.4f * plate.value; scaleY = scaleX
+            }, Alignment.Center) {
+                Line(if (last < 0) "◀◀  ${speedText(-last)}" else "${speedText(last)}  ▶▶", plain(13, 600), Modifier.drawBehind { drawRoundRect(c.text, cornerRadius = CornerRadius(size.height / 2), alpha = 0.94f) }.padding(horizontal = 14.dp, vertical = 7.dp)) { c.background }
+            }
+        }
     }
+    if (settings) PlayerSettings { settings = false }
+    if (about) AboutFile(track) { about = false }
+}
+
+@Composable
+private fun Covers(reel: Reel, track: Track, around: Pair<Track?, Track?>, state: PlayerState, c: PlayerColors, g: Places, m: androidx.compose.runtime.State<Float>, page: Float) {
+    val arts = remember { mutableStateMapOf<String, Art>() }
+    val needed = listOfNotNull(track, around.first, around.second).distinctBy { it.uniqueId }
+    for (t in needed) {
+        androidx.compose.runtime.key(t.uniqueId) {
+            val file = if (t.key == track.key) state.artwork else null
+            LaunchedEffect(file) { if (file != null || t.uniqueId !in arts) loadCover(t, file) { arts[t.uniqueId] = Art(it) } }
+        }
+    }
+    LaunchedEffect(track.key) { delay(1500); arts.keys.retainAll(needed.map { it.uniqueId }.toSet()) }
+    val calm = animateFloatAsState(if (state.playing) 1f else 0.94f, moving(), label = "calm")
+    val note = rememberVectorPainter(Icons.Rounded.MusicNote)
+    val camera = remember { Camera() }
+    val matrix = remember { Matrix() }
+    Canvas(Modifier.fillMaxSize().then(if (g.wide) Modifier.clipToBounds() else Modifier)) {
+        val now = reel.shown ?: return@Canvas
+        val t = m.value
+        if (g.typing) return@Canvas
+        val side = lerp(g.cover, g.small, t)
+        val x = lerp(g.coverLeft, g.left, t); val y = lerp(g.coverTop, g.title, t)
+        val radius = lerp(28.dp.toPx(), 14.dp.toPx(), t)
+
+        fun one(item: Track, dx: Float, scale: Float, alpha: Float) {
+            if (alpha <= 0.004f || x + dx > size.width || x + dx + side < 0) return
+            val s = side * scale; val left = x + dx + (side - s) / 2; val up = y + (side - s) / 2
+            val lean = reel.tilt * (1 - t)
+            drawIntoCanvas { canvas ->
+                val n = canvas.nativeCanvas
+                val saved = n.save()
+                if (abs(lean) > 0.05f) {
+                    camera.save()
+                    camera.setLocation(0f, 0f, -maxOf(8f, s * 4 / 72f))
+                    camera.rotateY(lean)
+                    camera.getMatrix(matrix)
+                    camera.restore()
+                    val cx = left + s / 2; val cy = up + s / 2
+                    matrix.preTranslate(-cx, -cy); matrix.postTranslate(cx, cy)
+                    n.concat(matrix)
+                }
+                val art = arts[item.uniqueId]
+                if (art != null) art.draw(n, left, up, s, radius * scale, alpha)
+                else {
+                    drawRoundRect(c.tonal, Offset(left, up), Size(s, s), CornerRadius(radius * scale), alpha = alpha.coerceIn(0f, 1f))
+                    icon(note, s * 0.3f, c.onTonal.copy(alpha = alpha.coerceIn(0f, 1f)), Offset(left + s / 2, up + s / 2))
+                }
+                n.restoreToCount(saved)
+            }
+        }
+        // Чем дальше от середины, тем меньше и бледнее
+        fun slot(item: Track, at: Float, scale: Float) {
+            val far = (abs(at) / page).coerceIn(0f, 1f)
+            one(item, at, lerp(1f, 0.86f, far) * scale, lerp(1f, 0.55f, far))
+        }
+        val rest = lerp(calm.value, 1f, t)
+        val old = reel.leaving
+        if (old != null && reel.swap < 1f) {
+            val s = reel.swap; val shift = 28.dp.toPx() * reel.direction
+            one(old, -shift * s, 1f, 1 - s)
+            one(now, shift * (1 - s), rest * lerp(0.94f, 1f, s), s)
+            return@Canvas
+        }
+        if (t < 0.99f) {
+            if (old != null) slot(old, reel.offset - reel.direction * page, 1f)
+            else if (reel.offset > 0) around.first?.let { slot(it, reel.offset - page, 1f) }
+            else if (reel.offset < 0) around.second?.let { slot(it, reel.offset + page, 1f) }
+        }
+        slot(now, reel.offset, rest)
+    }
+}
+
+@Composable
+private fun Times(clock: PlayClock, c: PlayerColors, modifier: Modifier) {
+    var left by rememberSaveable { mutableStateOf(false) }
+    val now by remember { derivedStateOf { clock.position.longValue / 1000 } }
+    val total = clock.duration.longValue / 1000
+    Row(modifier.height(18.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Line(time(now * 1000), plain(12, 400)) { c.second }
+        Line(if (left) "-" + time((total - now) * 1000) else time(total * 1000), plain(12, 400), Modifier.clickable(remember { MutableInteractionSource() }, null) { left = !left }) { c.second }
+    }
+}
+
+// ---------- Очередь ----------
+
+@Composable
+private fun Queue(state: PlayerState, c: PlayerColors) = Column(Modifier.fillMaxSize()) {
+    var query by remember { mutableStateOf("") }
+    val rows = remember(state.queue, query) {
+        val q = query.trim()
+        state.queue.withIndex().filter { (_, t) -> q.isEmpty() || t.title.contains(q, true) || t.artist.contains(q, true) }
+    }
+    Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        val look = rememberVectorPainter(Icons.Rounded.Search)
+        Row(Modifier.weight(1f).height(40.dp).drawBehind { drawRoundRect(c.container, cornerRadius = CornerRadius(size.height / 2)) }, verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).drawBehind { icon(look, 20.dp.toPx(), c.second) })
+            Box(Modifier.weight(1f), Alignment.CenterStart) {
+                if (query.isEmpty()) Line("Поиск в очереди", plain(15, 400)) { c.second }
+                BasicTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, textStyle = plain(15, 400).copy(color = c.to.text),
+                    cursorBrush = SolidColor(c.to.accent), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search))
+            }
+            if (query.isNotEmpty()) Key(Icons.Rounded.Close, "Очистить", c, Modifier.padding(horizontal = 4.dp), 32.dp, 18.dp, 10.dp) { query = "" }
+        }
+        Key(Glyphs.order, "Обратный порядок", c, corner = 8.dp) { Playback.reverse() }
+    }
+    val list = rememberLazyListState((state.index - 2).coerceAtLeast(0))
+    if (rows.isEmpty()) Line("Ничего не нашлось", plain(14, 400, TextAlign.Center), Modifier.fillMaxWidth().padding(top = 22.dp)) { c.second }
+    LazyColumn(Modifier.padding(top = 8.dp).fillMaxSize().fadeEdges(16.dp, { if (list.canScrollBackward) 1f else 0f }, { if (list.canScrollForward) 1f else 0f }), list) {
+        items(rows, { (i, t) -> "$i ${t.key}" }) { (i, t) -> QueueRow(state, i, t, c) }
+    }
+}
+
+@Composable
+private fun QueueRow(state: PlayerState, i: Int, t: Track, c: PlayerColors) {
+    val on = i == state.index
+    val shape = animateFloatAsState(if (on) 1f else 0f, quick(), label = "current")
+    var menu by remember { mutableStateOf(false) }
+    val glyph = rememberVectorPainter(if (on && state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow)
+    Row(
+        Modifier.fillMaxWidth().height(56.dp).combinedClickable(remember { MutableInteractionSource() }, ripple(), onLongClick = { menu = true }) {
+            if (on) Playback.toggle() else { Playback.player.seekToDefaultPosition(i); Playback.player.play() }
+        }.padding(start = 20.dp, end = 12.dp),
+        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+    ) {
+        val image = rememberCover(t)
+        val art = remember(image) { image?.let(::Art) }
+        Canvas(Modifier.size(44.dp)) {
+            val r = lerp(size.width / 2, 12.dp.toPx(), shape.value).coerceIn(0f, size.width / 2)
+            if (art == null) drawRoundRect(c.tonal, cornerRadius = CornerRadius(r))
+            else {
+                drawIntoCanvas { art.draw(it.nativeCanvas, 0f, 0f, size.width, r, 1f) }
+                drawRoundRect(Color.Black, cornerRadius = CornerRadius(r), alpha = 0.3f)
+            }
+            icon(glyph, 24.dp.toPx(), if (art == null) c.onTonal else Color.White)
+        }
+        Column(Modifier.weight(1f)) {
+            Line(t.title, plain(15, 600)) { c.text }
+            Line(t.artist, plain(13, 400), Modifier.padding(top = 2.dp)) { c.second }
+        }
+        Box {
+            Key(Glyphs.more, "Действия", c, tint = { it.second }) { menu = true }
+            DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(20.dp)) {
+                TrackMenu(t, { menu = false }) { if (!on) Item("Убрать из очереди") { menu = false; if (i < Playback.player.mediaItemCount) Playback.player.removeMediaItem(i) } }
+            }
+        }
+    }
+}
+
+// ---------- Настройки и сведения ----------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerSettings(onClose: () -> Unit) = ModalBottomSheet(onClose) {
+    val glow by Prefs.glow.collectAsState()
+    val fill by Prefs.fill.collectAsState()
+    val t = MaterialTheme.typography
+    val c = MaterialTheme.colorScheme
+    Column(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp)) {
+        Text("Настройки плеера", style = t.titleLarge)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { Prefs.setGlow(!glow) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Живой фон", style = t.titleMedium)
+                Text("Цвета обложки двигаются в такт музыке", style = t.bodyMedium, color = c.onSurfaceVariant)
+            }
+            Switch(glow, { Prefs.setGlow(it) })
+        }
+        Text("Закрашивание текста", style = t.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Строкой", "По словам", "Сверху вниз").forEachIndexed { i, name -> Pill(name, fill == i) { Prefs.setFill(i) } } }
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun AboutFile(track: Track, onClose: () -> Unit) {
+    val f = Playback.player.audioFormat
+    val rows = listOfNotNull(
+        f?.sampleMimeType?.substringAfter('/')?.let { "Формат" to (mapOf("mpeg" to "MP3", "mp4a-latm" to "AAC")[it] ?: it.uppercase()) },
+        (f?.bitrate?.takeIf { it > 0 } ?: (if (track.durationSec > 0) (track.size * 8 / track.durationSec).toInt() else 0)).takeIf { it > 0 }?.let { "Битрейт" to "${it / 1000} кбит/с" },
+        f?.sampleRate?.takeIf { it > 0 }?.let { "Частота" to "${"%.1f".format(it / 1000f)} кГц" },
+        "Размер" to "${"%.1f".format(track.size / 1048576f)} МБ",
+        "Длительность" to time(track.durationSec * 1000L),
+    )
+    AlertDialog(onClose, { TextButton(onClose) { Text("Закрыть") } }, title = { Text("О файле") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((name, value) in rows) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(value) }
+        }
+    })
 }

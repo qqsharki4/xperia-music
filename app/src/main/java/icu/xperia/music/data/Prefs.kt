@@ -10,9 +10,17 @@ object Prefs {
     private lateinit var p: SharedPreferences
     val botName = MutableStateFlow(DEFAULT_BOT)
 
+    /** Живой фон плеера. */
+    val glow = MutableStateFlow(true)
+
+    /** Как закрашивается строка текста: 0 целиком, 1 по словам, 2 сверху вниз. */
+    val fill = MutableStateFlow(1)
+
     fun init(context: Context) {
         p = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         botName.value = p.getString("bot", DEFAULT_BOT)!!
+        glow.value = p.getBoolean("glow", true)
+        fill.value = p.getInt("fill", 1)
     }
 
     var accounts: String
@@ -22,6 +30,9 @@ object Prefs {
     var activeAccount: Int
         get() = p.getInt("active", 0)
         set(value) = p.edit { putInt("active", value) }
+
+    fun setGlow(on: Boolean) { p.edit { putBoolean("glow", on) }; glow.value = on }
+    fun setFill(mode: Int) { p.edit { putInt("fill", mode) }; fill.value = mode }
 
     fun setBot(name: String) {
         val clean = name.trim().removePrefix("https://t.me/").removePrefix("@").ifEmpty { DEFAULT_BOT }

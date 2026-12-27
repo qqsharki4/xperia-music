@@ -1,47 +1,33 @@
 package icu.xperia.music.ui
 
-import icu.xperia.music.data.LyricLine
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.LongState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Spring
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,22 +36,44 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import icu.xperia.music.data.LyricLine
 import icu.xperia.music.data.Lyrics
 import icu.xperia.music.data.LyricsStore
+import icu.xperia.music.data.Prefs
 import icu.xperia.music.data.Track
 import icu.xperia.music.player.Playback
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private sealed interface LyricsState {
     data object Loading : LyricsState
@@ -76,7 +84,7 @@ private sealed interface LyricsState {
 /** Текст песни. Синхронный идёт сам, по нажатию на строку перематывает. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun LyricsPane(track: Track) {
+internal fun LyricsPane(track: Track, clock: PlayClock, c: PlayerColors) {
     var attempt by remember(track.uniqueId) { mutableIntStateOf(0) }
     val found by produceState<LyricsState>(LyricsState.Loading, track.uniqueId, attempt) {
         value = LyricsState.Loading
@@ -90,8 +98,12 @@ fun LyricsPane(track: Track) {
         is LyricsState.Ready -> {
             val l = f.lyrics
             when {
-                l != null && l.lines.isNotEmpty() -> Synced(l, track)
-                l != null && l.plain.isNotBlank() -> Text(l.plain, Modifier.fillMaxSize().fadeEdges().verticalScroll(rememberScrollState()).padding(vertical = 24.dp), style = MaterialTheme.typography.titleLarge)
+                l != null && l.lines.isNotEmpty() -> Synced(l, clock, c)
+                l != null && l.plain.isNotBlank() -> {
+                    val scroll = rememberScrollState()
+                    BasicText(l.plain, Modifier.fillMaxSize().fadeEdges(48.dp, scroll).verticalScroll(scroll).padding(horizontal = 20.dp).padding(top = 32.dp, bottom = 48.dp),
+                        plain(18, 500).copy(lineHeight = 26.sp), color = { c.text.copy(alpha = 0.92f) })
+                }
                 l?.instrumental == true -> Message("Здесь без слов", "Это инструментал")
                 else -> Message("Текста нет", "В открытых базах этой песни не нашлось") { TextButton({ attempt++ }) { Text("Поискать ещё раз") } }
             }
@@ -99,102 +111,154 @@ fun LyricsPane(track: Track) {
     }
 }
 
+/** Строка с готовой вёрсткой: измеряется один раз в фоне, при прокрутке и смене строк ничего не пересчитывается. */
+private class Verse(val line: LyricLine, val layout: TextLayoutResult, val top: Float, val height: Float) {
+    val starts = line.words.runningFold(0) { at, w -> at + w.text.length }.toIntArray()
+}
+
+private const val LEAD = 300L // строка выходит вперёд чуть раньше первого слова
+
 /** Строки идут сами, внутри строки слова заливаются цветом в такт. */
 @Composable
-private fun Synced(lyrics: Lyrics, track: Track) {
-    val lines = lyrics.lines
-    val list = rememberLazyListState()
-    val dragged by list.interactionSource.collectIsDraggedAsState()
-    var free by remember { mutableStateOf(false) } // листают сами, текст не убегает
-    // Время меняется каждый кадр. Его читает только рисование, поэтому список не пересобирается
-    val clock = remember(track.key, lines) { mutableLongStateOf(position()) }
-    val current by remember(track.key, lines) { derivedStateOf { lines.indexOfLast { it.atMs <= clock.longValue + LEAD } } }
-    val state by Playback.state.collectAsState()
-    LaunchedEffect(track.key, lines, state.playing) {
-        while (true) {
-            clock.longValue = position()
-            if (state.playing) withFrameNanos {} else delay(150)
-        }
-    }
-    val view = LocalView.current
-    DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
-    LaunchedEffect(dragged) { if (dragged) free = true else if (free) { delay(3500); free = false } }
-
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val top = maxHeight / 3
-        var placed by remember(lines) { mutableStateOf(false) }
-        LaunchedEffect(current, free) {
-            if (free) return@LaunchedEffect
-            val target = current.coerceAtLeast(0)
-            if (!placed) { list.scrollToItem(target); placed = true; return@LaunchedEffect }
-            // Своя прокрутка вместо стандартной: та дёргается, а здесь строка мягко доезжает
-            val item = list.layoutInfo.visibleItemsInfo.find { it.index == target }
-            if (item != null) list.animateScrollBy(item.offset.toFloat(), spring(Spring.DampingRatioNoBouncy, 90f)) else list.animateScrollToItem(target)
-        }
-        LazyColumn(Modifier.fillMaxSize().fadeEdges(), list, contentPadding = PaddingValues(top = top, bottom = maxHeight * 2 / 3)) {
-            itemsIndexed(lines) { i, line -> FlowingLine(line, i == current, i < current, free, clock) { Playback.player.seekTo(line.atMs); free = false } }
-            item {
-                Text("Текст: ${lyrics.source}" + if (lyrics.exact) "" else ". Время слов примерное, точного для этой песни нет", Modifier.padding(top = 32.dp),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Synced(lyrics: Lyrics, clock: PlayClock, c: PlayerColors) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val density = LocalDensity.current
+    val fonts = LocalFontFamilyResolver.current
+    val direction = LocalLayoutDirection.current
+    val style = plain(22, 700).copy(lineHeight = 29.sp)
+    val width = constraints.maxWidth - with(density) { 40.dp.roundToPx() }
+    val viewport = constraints.maxHeight
+    val rows by produceState<List<Verse>?>(null, lyrics, width) {
+        value = withContext(Dispatchers.Default) {
+            val measurer = TextMeasurer(fonts, density, direction, 0)
+            var y = with(density) { 32.dp.toPx() }
+            lyrics.lines.map { line ->
+                val layout = measurer.measure(line.text, style, constraints = Constraints(maxWidth = width))
+                Verse(line, layout, y, layout.size.height + with(density) { 14.dp.roundToPx() }.toFloat()).also { y += it.height }
             }
         }
     }
+    rows?.let { Flow(it, lyrics, clock, c, viewport) }
 }
-
-private const val LEAD = 180L
-
-private fun position() = Playback.demoPosition ?: Playback.player.currentPosition
 
 @Composable
-private fun FlowingLine(line: LyricLine, on: Boolean, past: Boolean, free: Boolean, clock: LongState, onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    val measurer = rememberTextMeasurer()
-    val style = MaterialTheme.typography.headlineSmall
-    val scale by animateFloatAsState(if (on) 1f else 0.92f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessLow), label = "lineScale")
-    val dim by animateFloatAsState(if (on) 0.38f else if (free) 0.75f else if (past) 0.3f else 0.42f, tween(350), label = "dim")
-    val glow by animateFloatAsState(if (on) 1f else 0f, tween(350), label = "glow") // спетая строка гаснет плавно
-    val density = LocalDensity.current
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 9.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0.5f) }
-            .semantics { contentDescription = line.text },
-    ) {
-        val width = constraints.maxWidth
-        val layout = remember(line, width, style) { measurer.measure(line.text, style, constraints = Constraints(maxWidth = width)) }
-        val starts = remember(line) { line.words.runningFold(0) { at, w -> at + w.text.length } }
-        val feather = with(density) { 16.dp.toPx() }
-        Canvas(Modifier.fillMaxWidth().height(with(density) { layout.size.height.toDp() })) {
-            drawText(layout, c.onSurface.copy(alpha = dim))
-            if (glow <= 0f) return@Canvas
-            val now = clock.longValue
-            val k = line.words.indexOfLast { it.start <= now }
-            if (k < 0) return@Canvas
-            val word = line.words[k]
-            val done = ((now - word.start).toFloat() / (word.end - word.start)).coerceIn(0f, 1f)
-            // Пробел после слова в заливку не входит: на нём она стояла бы на месте
-            val last = starts[k] + word.text.trimEnd().length
-            val from = layout.getBoundingBox(starts[k].coerceAtMost(line.text.lastIndex))
-            val to = layout.getBoundingBox((last - 1).coerceIn(0, line.text.lastIndex))
-            val wrapped = to.top > from.top // очень длинное слово перенеслось на другую строку
-            val split = if (wrapped) layout.getLineRight(layout.getLineForOffset(starts[k])) - from.left else 0f
-            val path = (if (wrapped) split + to.right else to.right - from.left) * done
-            val second = wrapped && path > split
-            val row = layout.getLineForOffset(if (second) last - 1 else starts[k])
-            val x = if (second) path - split else from.left + path
-            val color = c.primary.copy(alpha = glow)
-            val top = layout.getLineTop(row)
-            if (row > 0) clipRect(bottom = top) { drawText(layout, color) }
-            // Мягкий край идёт чуть впереди и к концу слова догоняет его полностью
-            val edge = x + feather * done
-            clipRect(top = top, bottom = layout.getLineBottom(row)) {
-                drawText(layout, Brush.horizontalGradient(listOf(color, color.copy(alpha = 0f)), startX = edge - feather, endX = edge + 0.1f), alpha = 1f) // без alpha осталась бы прозрачность бледного текста
+private fun Flow(rows: List<Verse>, lyrics: Lyrics, clock: PlayClock, c: PlayerColors, viewport: Int) {
+    val current by remember(rows) { derivedStateOf { val now = clock.position.longValue + LEAD; rows.indexOfLast { it.line.atMs <= now } } }
+    fun target(i: Int) = rows[i.coerceIn(rows.indices)].let { (it.top + it.height / 2 - viewport / 2f).toInt().coerceAtLeast(0) }
+    val scroll = remember(rows) { ScrollState(target(current)) }
+    val dragged by scroll.interactionSource.collectIsDraggedAsState()
+    var free by remember { mutableStateOf(false) } // листают сами, текст не убегает
+    val fill by Prefs.fill.collectAsState()
+    val view = LocalView.current
+    DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
+    LaunchedEffect(dragged) { if (dragged) free = true else if (free) { delay(3000); free = false } }
+    LaunchedEffect(current, free, viewport, rows) { if (!free) scroll.animateScrollTo(target(current), spring(0.9f, 180f)) }
+
+    Column(Modifier.fillMaxSize().fadeEdges(48.dp, scroll).verticalScroll(scroll).padding(horizontal = 20.dp).padding(top = 32.dp, bottom = 48.dp)) {
+        rows.forEachIndexed { i, row ->
+            FlowingLine(row, i == current, fill, clock, c) {
+                Playback.player.seekTo(row.line.atMs)
+                if (!Playback.player.playWhenReady) Playback.toggle()
+                free = false
             }
         }
+        BasicText("Текст: ${lyrics.source}" + if (lyrics.exact) "" else ". Время слов примерное, точного для этой песни нет", Modifier.padding(top = 28.dp), plain(13, 400), color = { c.second })
     }
 }
 
-/** Верх и низ списка растворяются. */
-private fun Modifier.fadeEdges() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-    drawContent()
-    drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.1f to Color.Black, 0.85f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+/** Перерисовывается только поющаяся строка, остальные лежат готовой картинкой и просто едут. */
+@Composable
+private fun FlowingLine(row: Verse, on: Boolean, fill: Int, clock: PlayClock, c: PlayerColors, onClick: () -> Unit) {
+    val live = animateFloatAsState(if (on) 1f else 0f, tween(350, easing = FastOutSlowInEasing), label = "live")
+    val height = with(LocalDensity.current) { row.height.toDp() }
+    Spacer(
+        Modifier.fillMaxWidth().height(height)
+            .graphicsLayer { val s = 0.95f + 0.05f * live.value; scaleX = s; scaleY = s; transformOrigin = TransformOrigin(0f, 0.5f) }
+            .clickable(remember { MutableInteractionSource() }, null, onClick = onClick)
+            .semantics { contentDescription = row.line.text }
+            .drawBehind {
+                val a = live.value
+                val color = c.text
+                translate(0f, 7.dp.toPx()) {
+                    if (row.line.pause) dots(row, a, clock, color)
+                    else {
+                        drawText(row.layout, color.copy(alpha = lerp(0.3f, if (fill == 0) 1f else 0.45f, a)))
+                        if (a > 0f && fill != 0) sung(row, fill, clock.position.longValue, color.copy(alpha = a))
+                    }
+                }
+            }
+    )
 }
+
+private fun DrawScope.sung(row: Verse, fill: Int, now: Long, color: Color) {
+    val words = row.line.words
+    val layout = row.layout
+    if (fill == 2) {
+        val from = words.first().start; val to = words.last().end
+        val feather = 10.dp.toPx()
+        val edge = ((now - from).toFloat() / (to - from).coerceAtLeast(1)).coerceIn(0f, 1f) * (layout.size.height + feather)
+        if (edge > 0f) clipRect(bottom = edge) { drawText(layout, Brush.verticalGradient(listOf(color, color.copy(alpha = 0f)), edge - feather, edge), alpha = 1f) }
+        return
+    }
+    val k = words.indexOfLast { it.start <= now }
+    if (k < 0) return
+    val word = words[k]
+    // Коротких пауз между словами не видно: слово тянется до начала следующего
+    val end = words.getOrNull(k + 1)?.start?.takeIf { it - word.end in 0..250 } ?: word.end
+    val done = ((now - word.start).toFloat() / (end - word.start).coerceAtLeast(1)).coerceIn(0f, 1f)
+    val text = row.line.text
+    val last = (row.starts[k] + word.text.trimEnd().length - 1).coerceIn(0, text.lastIndex)
+    val from = layout.getBoundingBox(row.starts[k].coerceAtMost(text.lastIndex))
+    val to = layout.getBoundingBox(last)
+    val wrapped = to.top > from.top // очень длинное слово перенеслось на другую строку
+    val split = if (wrapped) layout.getLineRight(layout.getLineForOffset(row.starts[k].coerceAtMost(text.lastIndex))) - from.left else 0f
+    val path = (if (wrapped) split + to.right else to.right - from.left) * done
+    val second = wrapped && path > split
+    val line = layout.getLineForOffset(if (second) last else row.starts[k].coerceAtMost(text.lastIndex))
+    val x = if (second) path - split else from.left + path
+    val top = layout.getLineTop(line)
+    if (line > 0) clipRect(bottom = top) { drawText(layout, color) }
+    // Мягкий край идёт чуть впереди и к концу слова догоняет его полностью
+    val feather = 12.dp.toPx()
+    val edge = x + feather * done
+    val solid = edge - feather
+    val bottom = layout.getLineBottom(line)
+    if (solid > 0f) clipRect(0f, top, solid, bottom) { drawText(layout, color) }
+    clipRect(solid.coerceAtLeast(0f), top, edge, bottom) { drawText(layout, Brush.horizontalGradient(listOf(color, color.copy(alpha = 0f)), solid, edge), alpha = 1f) }
+}
+
+/** Проигрыш: три точки загораются по очереди. */
+private fun DrawScope.dots(row: Verse, live: Float, clock: PlayClock, color: Color) {
+    val words = row.line.words
+    val now = if (live > 0f) clock.position.longValue else 0L
+    val r = 4.5.dp.toPx(); val step = 16.dp.toPx()
+    for (i in 0..2) {
+        val w = words.getOrNull(i) ?: return
+        val done = if (live > 0f) ((now - w.start).toFloat() / (w.end - w.start).coerceAtLeast(1)).coerceIn(0f, 1f) * live else 0f
+        drawCircle(color, r * (1 + 0.15f * done), Offset(r * 1.2f + i * step, row.layout.size.height / 2f), 0.3f + 0.7f * done)
+    }
+}
+
+/** Верх и низ списка растворяются. Отдельный слой нужен только под две узкие полоски, а не под весь экран. */
+internal fun Modifier.fadeEdges(length: Dp, before: () -> Float, after: () -> Float) = drawWithContent {
+    val n = length.toPx().coerceAtMost(size.height / 2)
+    val w = size.width; val h = size.height
+    clipRect(0f, n, w, h - n) { this@drawWithContent.drawContent() }
+    fun strip(top: Float, fade: Float, upper: Boolean) {
+        if (fade <= 0f) { clipRect(0f, top, w, top + n) { this@drawWithContent.drawContent() }; return }
+        val clear = Color.Black.copy(alpha = 1 - fade.coerceAtMost(1f))
+        val area = Rect(0f, top, w, top + n)
+        val canvas = drawContext.canvas
+        canvas.save()
+        canvas.clipRect(area)
+        canvas.saveLayer(area, Paint())
+        this@drawWithContent.drawContent()
+        drawRect(Brush.verticalGradient(if (upper) listOf(clear, Color.Black) else listOf(Color.Black, clear), top, top + n), Offset(0f, top), Size(w, n), blendMode = BlendMode.DstIn)
+        canvas.restore()
+        canvas.restore()
+    }
+    strip(0f, before(), true)
+    strip(h - n, after(), false)
+}
+
+private fun Modifier.fadeEdges(length: Dp, scroll: ScrollState): Modifier =
+    fadeEdges(length, { scroll.value / 100f }, { (scroll.maxValue - scroll.value) / 100f })

@@ -58,7 +58,7 @@ private fun Color.oklab(): FloatArray {
 }
 
 /** Цвет заданной светлоты (0..100). Насыщенность снижается, если такого цвета нет на экране. */
-private fun tone(tone: Int, chroma: Float, hue: Float): Color {
+internal fun tone(tone: Int, chroma: Float, hue: Float): Color {
     if (tone >= 100) return Color.White
     val lightness = (tone + 16) / 116f
     var c = chroma
@@ -171,7 +171,8 @@ fun AppTheme(content: @Composable () -> Unit) {
         from = mix(from, to, progress.value)
         to = target
         progress.snapTo(0f)
-        progress.animateTo(1f, tween(600))
+        // Под открытым плеером приложения не видно: перекрашивать его плавно значит зря тормозить плеер
+        if (PlayerSheet.covers) progress.snapTo(1f) else progress.animateTo(1f, tween(600))
     }
     MaterialExpressiveTheme(mix(from, to, progress.value), MotionScheme.expressive(), typography = typography, content = content)
 }
