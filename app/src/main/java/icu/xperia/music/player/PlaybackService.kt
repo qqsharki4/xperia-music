@@ -2,10 +2,18 @@ package icu.xperia.music.player
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Bundle
 import androidx.annotation.OptIn
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import icu.xperia.music.MainActivity
 
 /** Держит музыку живой в фоне: шторка, экран блокировки, кнопки наушников. */
@@ -18,7 +26,50 @@ class PlaybackService : MediaSessionService() {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        session = MediaSession.Builder(this, Playback.player).setSessionActivity(open).setBitmapLoader(CoverLoader()).build().also(::addSession)
+        session = MediaSession.Builder(this, Playback.player).setSessionActivity(open).setBitmapLoader(CoverLoader())
+            .setCallback(callback).setMediaButtonPreferences(buttons()).build().also(::addSession)
+        Playback.player.addListener(modes)
+    }
+
+    /** Кнопки по краям от «назад, пауза, дальше»: в шторке, на экране блокировки и на часах. */
+    private fun buttons(): List<CommandButton> {
+        val p = Playback.player
+        val shuffle = CommandButton.Builder(if (p.shuffleModeEnabled) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
+            .setDisplayName(if (p.shuffleModeEnabled) "Вперемешку: включено" else "Вперемешку: выключено")
+            .setSessionCommand(SHUFFLE).setSlots(CommandButton.SLOT_BACK_SECONDARY, CommandButton.SLOT_OVERFLOW).build()
+        val (icon, name) = when (p.repeatMode) {
+            Player.REPEAT_MODE_ALL -> CommandButton.ICON_REPEAT_ALL to "Повтор: вся очередь"
+            Player.REPEAT_MODE_ONE -> CommandButton.ICON_REPEAT_ONE to "Повтор: один трек"
+            else -> CommandButton.ICON_REPEAT_OFF to "Повтор: выключен"
+        }
+        val repeat = CommandButton.Builder(icon).setDisplayName(name).setSessionCommand(REPEAT)
+            .setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW).build()
+        return listOf(shuffle, repeat)
+    }
+
+    private val modes = object : Player.Listener {
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { session?.setMediaButtonPreferences(buttons()) }
+        override fun onRepeatModeChanged(repeatMode: Int) { session?.setMediaButtonPreferences(buttons()) }
+    }
+
+    private val callback = object : MediaSession.Callback {
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            val base = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller).build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                .setAvailableSessionCommands(base.availableSessionCommands.buildUpon().add(SHUFFLE).add(REPEAT).build())
+                .setMediaButtonPreferences(buttons()).build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            when (customCommand.customAction) {
+                SHUFFLE.customAction -> Playback.player.shuffleModeEnabled = !Playback.player.shuffleModeEnabled
+                REPEAT.customAction -> Playback.cycleRepeat()
+                else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -29,8 +80,14 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         // Плеер общий с интерфейсом, поэтому закрываем только сессию
+        Playback.player.removeListener(modes)
         session?.release()
         session = null
         super.onDestroy()
+    }
+
+    private companion object {
+        val SHUFFLE = SessionCommand("icu.xperia.music.SHUFFLE", Bundle.EMPTY)
+        val REPEAT = SessionCommand("icu.xperia.music.REPEAT", Bundle.EMPTY)
     }
 }

@@ -68,6 +68,7 @@ adb exec-out screencap -p > out/play_shade.png
 adb shell dumpsys media_session > out/media_session.txt
 adb shell dumpsys notification --noredact | grep -A60 "pkg=$P" > out/notification.txt
 grep -A25 "package=$P" out/media_session.txt | grep -qE 'state=(PLAYING|3)' || fail "музыка не играет в фоне"
+grep -q "icu.xperia.music.REPEAT" out/media_session.txt || fail "нет кнопок повтора и перемешивания"
 grep -qE 'android.largeIcon=Icon' out/notification.txt || fail "в уведомлении нет обложки"
 adb logcat -d > out/logcat.txt
 echo "SMOKE OK"
