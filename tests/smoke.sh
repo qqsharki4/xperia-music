@@ -234,7 +234,8 @@ tap Tidal find; sleep 3; adb exec-out screencap -p > out/find_done.png
 seen() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/seen.xml; grep -q "$1" out/seen.xml; }
 seen 'text="tidal"' || fail "запрос в плеере стёрся после нажатия на трек"
 adb shell input keyevent BACK; sleep 2; adb exec-out screencap -p > out/find_kept.png; seen 'text="tidal"' || fail "запрос стёрся вместе с клавиатурой"
-adb shell input keyevent BACK; sleep 2; adb exec-out screencap -p > out/find_left.png; seen 'Поиск по плейлисту' || fail "«назад» не закончило поиск"
+adb shell input keyevent BACK; sleep 2; adb exec-out screencap -p > out/find_left.png; seen 'text="tidal"' && fail "«назад» не закончило поиск"
+seen 'Картонный космос' || fail "после поиска очередь не на играющем треке"
 adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'Трек 12 из 12' || fail "после поиска в плеере очередь обрезалась"
 # Сердечко ставится сразу, а снимается только после подтверждения
 heart() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/heart.xml
