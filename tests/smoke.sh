@@ -11,8 +11,12 @@ adb shell wm size 1080x2340; adb shell wm density 420
 adb shell svc wifi disable; adb shell svc data disable
 adb install -r "$1" || fail "установка"
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
+# PART=screens: вход, плагин и вид всех экранов. PART=live: жесты, музыка, шторка, плеер. Без PART идёт всё подряд
+PART=${PART:-all}
+if [ $PART != live ]; then
 launch 12; shot 1_keys
 grep -q api_hash out/1_keys.xml || fail "нет экрана ключей"
+fi
 
 adb shell am force-stop $P
 U=$(adb shell stat -c %u $D | tr -d '\r')
@@ -28,6 +32,7 @@ adb shell "mkdir -p $D/shared_prefs $D/files/plugins"
 adb push settings.xml plugins.xml $D/shared_prefs/ >/dev/null
 adb push tests/smoke_plugin.py $D/files/plugins/smoke.py >/dev/null
 adb shell "chown -R $U:$U $D/shared_prefs $D/files; restorecon -RF $D"
+if [ $PART != live ]; then
 launch 25; shot 2_phone
 grep -q 'Номер телефона' out/2_phone.xml || fail "TDLib не дошёл до ввода номера"
 adb shell cat $D/files/plugins/smoke/settings.json | tee out/plugin.json | grep -q loaded || fail "плагин не загрузился"
@@ -35,6 +40,8 @@ xy=$(grep -oP 'text="Прокси этого аккаунта".*?bounds="\K[^"]+
 read -r a b c d <<< "$xy"; adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 5; shot 3_proxy
 grep -q 'Без прокси' out/3_proxy.xml || fail "нет экрана прокси"
 adb shell pidof $P >/dev/null || fail "процесс умер"
+
+fi
 
 # Экраны с демо-данными
 python3 tests/demo_data.py demo.json history.db shelf.db u1.json || fail "демо-данные"
@@ -57,6 +64,7 @@ if [ -n "${LAG:-}" ]; then
   adb install -r -d old/*.apk; measure old 820 142 1630; measure old2 820 142 1630
   adb logcat -d > out/logcat.txt; echo "SMOKE OK (только плавность)"; exit 0
 fi
+if [ $PART != live ]; then
 for theme in yes no; do
   adb shell cmd uimode night $theme >/dev/null
   for s in 0 1 2 3 player queue lyrics albums playlists artists "layer:album/плёнка|лето в осаке" layer:playlist/2 "layer:artist/Лето в Осаке" layer:fill/3 layer:history proxy plugins; do
@@ -69,6 +77,9 @@ for theme in yes no; do
     if [ $s = 2 ] && [ $theme = yes ]; then for k in 1 2 3 4 5; do adb shell input swipe 540 1450 540 300 500; sleep 1; adb exec-out screencap -p > out/demo_2_$k.png; done; fi
   done
 done
+
+fi
+if [ $PART = screens ]; then adb logcat -d > out/logcat.txt; echo "SMOKE OK $PART"; exit 0; fi
 
 # Жест «назад»: экран тянется за пальцем, под ним виден предыдущий. Отпустил, и он закрылся
 adb shell am force-stop $P
@@ -137,4 +148,4 @@ adb shell input motionevent UP 540 1000; sleep 2; adb exec-out screencap -p > ou
 adb shell pidof $P >/dev/null || fail "процесс умер"; adb shell "test -e $D/files/crash.txt" && fail "crash.txt"
 
 adb logcat -d > out/logcat.txt
-echo "SMOKE OK"
+echo "SMOKE OK $PART"

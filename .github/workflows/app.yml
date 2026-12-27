@@ -49,6 +49,7 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { part: [screens, live] } } # две половины проверки идут одновременно
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -62,7 +63,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       # В образах google_apis есть трансляция ARM, поэтому arm64 APK запускается и на x86_64
       - uses: reactivecircus/android-emulator-runner@v2
-        env: { LAG: "${{ contains(github.event.head_commit.message, '[lag]') && '1' || '' }}" }
+        env: { LAG: "${{ contains(github.event.head_commit.message, '[lag]') && '1' || '' }}", PART: "${{ matrix.part }}" }
         with:
           api-level: 34
           target: google_apis
@@ -71,4 +72,4 @@ jobs:
           script: bash tests/smoke.sh apk/app-release.apk
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: smoke, path: out }
+        with: { name: "smoke-${{ matrix.part }}", path: out }
