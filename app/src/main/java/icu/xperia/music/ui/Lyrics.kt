@@ -187,7 +187,7 @@ private fun FlowingLine(line: LyricLine, on: Boolean, past: Boolean, free: Boole
             // Мягкий край идёт чуть впереди и к концу слова догоняет его полностью
             val edge = x + feather * done
             clipRect(top = top, bottom = layout.getLineBottom(row)) {
-                drawText(layout, Brush.horizontalGradient(listOf(color, color.copy(alpha = 0f)), startX = edge - feather, endX = edge + 0.1f))
+                drawText(layout, Brush.horizontalGradient(listOf(color, color.copy(alpha = 0f)), startX = edge - feather, endX = edge + 0.1f), alpha = 1f) // без alpha осталась бы прозрачность бледного текста
             }
         }
     }
