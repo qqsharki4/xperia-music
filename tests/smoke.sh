@@ -67,13 +67,14 @@ fi
 if [ $PART != live ]; then
 for theme in yes no; do
   adb shell cmd uimode night $theme >/dev/null
-  for s in 0 1 2 3 player queue lyrics albums playlists artists "layer:album/плёнка|лето в осаке" layer:playlist/2 "layer:artist/Лето в Осаке" layer:fill/3 layer:history proxy plugins; do
+  for s in 0 1 2 3 player queue lyrics albums playlists artists "layer:album/плёнка|лето в осаке" layer:playlist/2 "layer:artist/Лето в Осаке" layer:fill/3 layer:history proxy plugins scan; do
     [ $theme = no ] && case $s in 0|2|player|lyrics) ;; *) continue;; esac
     adb shell am force-stop $P
     adb shell "echo '$s' > $D/files/demo_screen.txt; chown -R $U:$U $D/shared_prefs $D/files $D/databases; restorecon -RF $D"
     launch 5
     n=$(echo "$s" | sed 's/layer://; s#/.*##')
     adb exec-out screencap -p > "out/demo_${n}_night_$theme.png"
+    if [ $s = scan ]; then for k in 1 2 3 4 5 6 7 8; do adb exec-out screencap -p > out/scan_$k.png; sleep 1; done; fi
     case $s in layer:playlist/2) adb shell input swipe 400 1500 400 1500 900; sleep 2; adb exec-out screencap -p > out/demo_menu.png;; esac
     if [ $s = 2 ] && [ $theme = yes ]; then for k in 1 2 3 4 5; do adb shell input swipe 540 1450 540 300 500; sleep 1; adb exec-out screencap -p > out/demo_2_$k.png; done; fi
   done

@@ -23,17 +23,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -70,7 +67,7 @@ fun LibraryScreen() {
     var chat by rememberSaveable { mutableLongStateOf(0L) } // 0: все чаты вместе
     var filter by rememberSaveable { mutableStateOf("") }
     var deleting by remember { mutableStateOf<Track?>(null) }
-    var section by rememberSaveable { mutableStateOf(Demo.screen.takeIf { d -> SECTIONS.any { it.first == d } } ?: "tracks") }
+    var section by rememberSaveable { mutableStateOf(if (Demo.screen == "scan") "albums" else Demo.screen.takeIf { d -> SECTIONS.any { it.first == d } } ?: "tracks") }
     var choosing by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     val lists by Shelf.playlists.collectAsState()
@@ -176,27 +173,15 @@ private val SECTIONS = listOf("tracks" to "Треки", "albums" to "Альбо�
 
 private fun LazyListScope.albums(albums: List<Album>, all: List<Track>, tags: Map<String, AlbumTag>, scan: Shelf.Scan?, error: String?, open: (String) -> Unit) {
     val unknown = all.count { it.uniqueId !in tags }
-    if (unknown > 0 || scan != null) item {
-        val c = MaterialTheme.colorScheme
-        Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.secondaryContainer).padding(20.dp), Arrangement.spacedBy(12.dp)) {
-            if (scan != null) {
-                Text("Проверено ${scan.done} из ${scan.total}", style = MaterialTheme.typography.titleMedium, color = c.onSecondaryContainer)
-                LinearProgressIndicator({ if (scan.total == 0) 1f else scan.done.toFloat() / scan.total }, Modifier.fillMaxWidth())
-                Tile(Icons.Rounded.Close, "Остановить", Modifier) { Shelf.stopScan() }
-            } else {
-                Text("Название альбома лежит внутри файла", style = MaterialTheme.typography.titleMedium, color = c.onSecondaryContainer)
-                Text("Не проверено: ${plural(unknown, "трек", "трека", "треков")}. По Wi-Fi альбомы собираются сами. Через мобильный интернет можно начать кнопкой, уйдёт от ${(unknown * Shelf.HEAD / 1_000_000).coerceAtLeast(1)} МБ",
-                    style = MaterialTheme.typography.bodyMedium, color = c.onSecondaryContainer.copy(alpha = 0.8f))
-                error?.let { Text("Часть файлов не прочиталась: $it", style = MaterialTheme.typography.bodySmall, color = c.error) }
-                Tile(Icons.Rounded.Search, "Найти сейчас", Modifier, strong = true) { Shelf.startScan(all) }
-            }
-        }
-    } else item { Spacer(Modifier.height(12.dp)) }
+    item(key = "finder") {
+        AlbumFinder(unknown, albums.size, scan, error) { Shelf.startScan(all) }
+        Spacer(Modifier.height(12.dp))
+    }
     val (full, single) = albums.partition { it.tracks.size > 1 }
-    items(full.chunked(2)) { AlbumPair(it, open) }
+    items(full.chunked(2)) { AlbumPair(it, open, scan != null) }
     if (single.isNotEmpty()) {
         item { Heading("По одному треку") }
-        items(single.chunked(2)) { AlbumPair(it, open) }
+        items(single.chunked(2)) { AlbumPair(it, open, scan != null) }
     }
     if (albums.isEmpty() && unknown == 0 && scan == null) item { Text("В этих файлах альбомы не подписаны", Modifier.padding(20.dp)) }
 }

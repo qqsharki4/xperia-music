@@ -191,9 +191,9 @@ fun ArtistScreen(name: String, onBack: () -> Unit) {
 }
 
 @Composable
-fun AlbumPair(pair: List<icu.xperia.music.data.Album>, open: (String) -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
+fun AlbumPair(pair: List<icu.xperia.music.data.Album>, open: (String) -> Unit, live: Boolean = false) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
     pair.forEach { a ->
-        Column(Modifier.weight(1f).bouncy(RoundedCornerShape(26.dp)) { open("album/${a.key}") }) {
+        Column(Modifier.weight(1f).popIn(a.key, live).bouncy(RoundedCornerShape(26.dp)) { open("album/${a.key}") }) {
             Cover(a.tracks.first(), RoundedCornerShape(26.dp), Modifier.fillMaxWidth().aspectRatio(1f))
             Text(a.title, Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${a.artist} · ${plural(a.tracks.size, "трек", "трека", "треков")}", Modifier.padding(horizontal = 6.dp).padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall,

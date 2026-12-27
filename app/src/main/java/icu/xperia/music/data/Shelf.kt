@@ -37,7 +37,6 @@ import org.drinkless.tdlib.TdApi
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 
 data class Playlist(val id: Long, val name: String, val tracks: List<Track>)
 
@@ -166,7 +165,8 @@ object Shelf {
     /** Первый исполнитель без гостей. */
     fun mainArtist(s: String): String = s.split(Regex("""(?i)\s*(?:,|;| feat\.? | ft\.? | x )\s*""")).first().ifBlank { s }.trim()
 
-    data class Scan(val done: Int, val total: Int, val found: Int)
+    /** latest: последние находки, свежая первой. */
+    data class Scan(val done: Int, val total: Int, val latest: List<Track> = emptyList())
 
     val scan = MutableStateFlow<Scan?>(null)
     val scanError = MutableStateFlow<String?>(null)
@@ -210,8 +210,8 @@ object Shelf {
         auto = byItself
         scanError.value = null
         scanJob = App.scope.launch(Dispatchers.IO) {
-            val done = AtomicInteger(); val found = AtomicInteger(); val limit = Semaphore(3)
-            scan.value = Scan(0, todo.size, 0)
+            val limit = Semaphore(3)
+            scan.value = Scan(0, todo.size)
             try {
                 coroutineScope {
                     todo.map { t ->
@@ -219,16 +219,41 @@ object Shelf {
                             limit.withPermit {
                                 // Один битый файл не повод останавливаться. Он останется непроверенным
                                 // Играющий трек качает плеер, второй запрос сбил бы ему загрузку. Его альбом плеер прочитает сам
-                                runCatching { t.key != Playback.state.value.track?.key && readTag(t) }.onSuccess { if (it) found.incrementAndGet() }
+                                runCatching { t.key != Playback.state.value.track?.key && readTag(t) }.onSuccess { if (it) found(t) }
                                     .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else { failed.add(t.uniqueId); scanError.value = it.human() } }
-                                scan.value = Scan(done.incrementAndGet(), todo.size, found.get())
+                                scan.update { it?.copy(done = it.done + 1) }
                             }
                         }
                     }.awaitAll()
                 }
+                kotlinx.coroutines.delay(500) // чтобы на экране успело показаться «всё проверено»
             } finally {
                 scan.value = null
             }
+        }
+    }
+
+    /** В стопку находок кладём только новый альбом. */
+    private fun found(t: Track) {
+        val album = tags.value[t.uniqueId]?.album ?: return
+        scan.update { s -> if (s == null || s.latest.any { tags.value[it.uniqueId]?.album == album }) s else s.copy(latest = (listOf(t) + s.latest).take(4)) }
+    }
+
+    /** Для демо-режима: поиск понарошку, чтобы посмотреть анимацию. */
+    fun demoScan(tracks: List<Track>) {
+        App.scope.launch {
+            loaded.await()
+            val real = tags.value
+            tags.value = emptyMap()
+            kotlinx.coroutines.delay(4_000)
+            scan.value = Scan(0, tracks.size)
+            for (t in tracks) {
+                kotlinx.coroutines.delay(600)
+                real[t.uniqueId]?.let { tag -> tags.update { it + (t.uniqueId to tag) }; found(t) }
+                scan.update { it?.copy(done = it.done + 1) }
+            }
+            kotlinx.coroutines.delay(500)
+            scan.value = null
         }
     }
 
