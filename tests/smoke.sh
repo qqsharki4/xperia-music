@@ -172,6 +172,11 @@ from PIL import Image
 p=Image.open(sys.argv[1]).convert("L"); text,queue=p.getpixel((720,1800)),p.getpixel((900,1800))
 print("кнопки: текст",text,"очередь",queue); sys.exit(not queue+60<text)
 X
+# Плеер стягивается вниз и со списка, и с кнопки «играть», а музыка при этом не останавливается
+drag() { adb shell input motionevent DOWN $1 $2; for d in 40 90 150 220 280; do adb shell input motionevent MOVE $1 $(($2+d)); done; adb exec-out screencap -p > out/$3.png; adb shell input motionevent UP $1 $(($2+280)); sleep 2
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'Найти в моей музыке' || fail "свайп вниз не свернул плеер: $3"; [ "$(playing)" = state=PLAYING ] || fail "свайп задел кнопку: $3"; adb shell input tap 300 1630; sleep 2; }
+drag 540 600 drag_list
+drag 540 1600 drag_play
 adb shell input tap 945 1827; sleep 2
 adb shell input motionevent DOWN 540 500; for y in 600 800 1000; do adb shell input motionevent MOVE 540 $y; done; adb exec-out screencap -p > out/live_pull.png
 adb shell input motionevent UP 540 1000; sleep 2; adb exec-out screencap -p > out/live_closed.png

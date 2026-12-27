@@ -27,7 +27,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -83,6 +83,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -117,6 +118,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.layout
@@ -354,6 +356,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
     var rate by remember { mutableFloatStateOf(0f) } // идёт перемотка удержанием
     val glow by Prefs.glow.collectAsState()
     val pull = PlayerSheet.pull
+    val shade = remember { Shade(scope, pull) }
     val lists by Shelf.playlists.collectAsState()
     val liked = lists.find { it.id == Shelf.FAVORITES }?.tracks.orEmpty().any { it.uniqueId == track.uniqueId }
 
@@ -368,7 +371,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
     val keyboard = if (mode == QUEUE) WindowInsets.imeAnimationTarget.getBottom(density) else 0
 
     BoxWithConstraints(
-        Modifier.fillMaxSize().offset { IntOffset(0, pull.value.roundToInt()) }
+        Modifier.fillMaxSize().then(remember { shade.gesture() }).offset { IntOffset(0, pull.value.roundToInt()) }
             .graphicsLayer { clip = pull.value > 0f; shape = RoundedCornerShape(28.dp * (pull.value / 28.dp.toPx()).coerceIn(0f, 1f)) }
             .drawBehind { if (!glow) drawRect(c.background) }.pointerInput(Unit) { detectTapGestures {} }, // нажатия не проходят вниз
     ) {
@@ -376,9 +379,21 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
         fun x(px: Float) = with(density) { px.toDp() }
         fun Modifier.at(left: Float, y: Float) = offset { IntOffset(left.roundToInt(), y.roundToInt()) }
 
+        SideEffect {
+            shade.close = onClose
+            shade.zone = { at ->
+                when {
+                    g.typing -> if (at.y < g.headerBottom) Shade.Zone.FREE else Shade.Zone.NONE
+                    mode != COVER && at.y in g.stageTop..g.stageBottom && at.x < g.stageWidth -> Shade.Zone.SHARED
+                    abs(at.y - g.line) <= 24 * density.density && at.x >= g.left - 20 * density.density -> Shade.Zone.NONE
+                    else -> Shade.Zone.FREE
+                }
+            }
+        }
+
         if (glow) Glow(c, clock) { m.value.coerceIn(0f, 1f) }
 
-        // Обложки. Тянуть вбок: другой трек. Тянуть вниз: закрыть
+        // Обложки. Тянуть вбок: другой трек
         val page = g.cover + 24 * density.density
         val reel = remember { Reel(scope) }
         LaunchedEffect(track, page) { reel.show(track, state.index, page, mode != COVER) }
@@ -389,22 +404,21 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
         Covers(reel, track, around, state, c, g, m, page)
         val place by rememberUpdatedState(Triple(mode == COVER, around, page))
         Box(Modifier.size(x(g.width.toFloat()), x(if (g.wide) constraints.maxHeight.toFloat() else g.line - 24 * density.density)).pointerInput(Unit) {
-            var sum = Offset.Zero
-            var sideways = false
+            var way = 0f
             var start = 0f
             val speed = VelocityTracker()
-            detectDragGestures(
-                onDragStart = { sum = Offset.Zero; speed.resetTracking(); reel.hold(); start = reel.offset },
-                onDragCancel = { reel.settle(); reel.lean(0f); scope.launch { pull.animateTo(0f, moving()) } },
+            detectHorizontalDragGestures(
+                onDragStart = { way = 0f; speed.resetTracking(); if (place.first) { reel.hold(); start = reel.offset } },
+                onDragCancel = { if (place.first) { reel.settle(); reel.lean(0f) } },
                 onDragEnd = {
-                    val v = speed.calculateVelocity()
-                    val fling = 600.dp.toPx()
-                    reel.lean(0f)
-                    if (sideways) {
-                        val (_, near, wide) = place
+                    val (moves, near, wide) = place
+                    if (moves) {
+                        val v = speed.calculateVelocity().x
+                        val fling = 600.dp.toPx()
+                        reel.lean(0f)
                         val to = when {
-                            v.x < -fling || reel.offset < -wide * 0.3f && v.x < fling -> 1
-                            v.x > fling || reel.offset > wide * 0.3f && v.x > -fling -> -1
+                            v < -fling || reel.offset < -wide * 0.3f && v < fling -> 1
+                            v > fling || reel.offset > wide * 0.3f && v > -fling -> -1
                             else -> 0
                         }
                         if (to != 0 && (if (to > 0) near.second else near.first) != null) {
@@ -412,22 +426,19 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
                             reel.ask(to)
                             if (to > 0) Playback.player.seekToNextMediaItem() else Playback.player.seekToPreviousMediaItem()
                         } else reel.settle()
-                    } else if (pull.value > 160.dp.toPx() || v.y > 1200.dp.toPx() && pull.value > 24.dp.toPx()) onClose()
-                    else scope.launch { pull.animateTo(0f, moving()) }
+                    }
                 },
             ) { change, delta ->
+                val (moves, near, wide) = place
+                if (!moves) return@detectHorizontalDragGestures
                 change.consume()
                 speed.addPointerInputChange(change)
-                val (moves, near, wide) = place
-                if (sum == Offset.Zero) sideways = moves && abs(delta.x) > abs(delta.y)
-                sum += delta
-                if (sideways) {
-                    val raw = start + sum.x
-                    val blocked = if (raw < 0) near.second == null else near.first == null
-                    val rubber = 56.dp.toPx()
-                    reel.offset = if (blocked) sign(raw) * rubber * abs(raw) / (abs(raw) + rubber * 2) else raw.coerceIn(-wide, wide)
-                    reel.lean((speed.calculateVelocity().x / 2400.dp.toPx()).coerceIn(-1f, 1f) * 10f)
-                } else scope.launch { pull.snapTo(sum.y.coerceAtLeast(0f)) }
+                way += delta
+                val raw = start + way
+                val blocked = if (raw < 0) near.second == null else near.first == null
+                val rubber = 56.dp.toPx()
+                reel.offset = if (blocked) sign(raw) * rubber * abs(raw) / (abs(raw) + rubber * 2) else raw.coerceIn(-wide, wide)
+                reel.lean((speed.calculateVelocity().x / 2400.dp.toPx()).coerceIn(-1f, 1f) * 10f)
             }
         })
 
@@ -463,8 +474,8 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
             alpha = shown().coerceIn(0f, 1f) * t * t * (3 - 2 * t)
             translationY = (1 - shown()) * 16.dp.toPx()
         }
-        if (mode == LYRICS || showWords) Box(stage.panel { words.value }) { LyricsPane(track, clock, c) { sources = true } }
-        if (mode == QUEUE || showList) Box(stage.panel { list.value }) { Queue(state, c) }
+        if (mode == LYRICS || showWords) Box(stage.nestedScroll(shade.scroll).panel { words.value }) { LyricsPane(track, clock, c) { sources = true } }
+        if (mode == QUEUE || showList) Box(stage.nestedScroll(shade.scroll).panel { list.value }) { Queue(state, c) }
 
         if (!g.typing) {
             // Название сдвигается вправо, когда обложка встаёт рядом
