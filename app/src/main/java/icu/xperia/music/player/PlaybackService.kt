@@ -18,7 +18,7 @@ class PlaybackService : MediaSessionService() {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        session = MediaSession.Builder(this, Playback.player).setSessionActivity(open).build().also(::addSession)
+        session = MediaSession.Builder(this, Playback.player).setSessionActivity(open).setBitmapLoader(CoverLoader()).build().also(::addSession)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session

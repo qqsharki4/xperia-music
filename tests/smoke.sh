@@ -53,5 +53,21 @@ for theme in yes no; do
     adb exec-out screencap -p > out/demo_${s}_night_$theme.png
   done
 done
+
+# Настоящее воспроизведение: музыка идёт, в шторке есть обложка
+python3 -c "
+import wave,math,struct
+w=wave.open('demo.wav','wb'); w.setparams((1,2,22050,0,'NONE','')); w.writeframes(b''.join(struct.pack('<h',int(6000*math.sin(i*0.06))) for i in range(22050*90)))"
+adb push demo.wav $D/files/demo.wav >/dev/null
+adb shell am force-stop $P
+adb shell "echo play > $D/files/demo_screen.txt; chown -R $U:$U $D/files; restorecon -RF $D"
+launch 12
+adb exec-out screencap -p > out/play_app.png
+adb shell input keyevent HOME; sleep 2; adb shell cmd statusbar expand-notifications; sleep 4
+adb exec-out screencap -p > out/play_shade.png
+adb shell dumpsys media_session > out/media_session.txt
+adb shell dumpsys notification --noredact | grep -A60 "pkg=$P" > out/notification.txt
+grep -A25 "package=$P" out/media_session.txt | grep -qE 'state=(PLAYING|3)' || fail "музыка не играет в фоне"
+grep -qE 'android.largeIcon=Icon' out/notification.txt || fail "в уведомлении нет обложки"
 adb logcat -d > out/logcat.txt
 echo "SMOKE OK"

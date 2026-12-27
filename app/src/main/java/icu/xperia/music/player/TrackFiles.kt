@@ -1,5 +1,6 @@
 package icu.xperia.music.player
 
+import icu.xperia.music.Demo
 import icu.xperia.music.data.Track
 import icu.xperia.music.tg.Chats
 import icu.xperia.music.tg.Accounts
@@ -18,6 +19,7 @@ object TrackFiles {
     }
 
     suspend fun resolve(key: String): Pair<TdClient, TdApi.File> {
+        Demo.file()?.let { return Accounts.client(0) to it }
         val parts = key.split('/', limit = 3)
         val td = Accounts.clientOrNull(parts[1].toInt()) ?: error("Аккаунт с этим треком удалён")
         fileIds[key]?.let { id -> runCatching { return td to td.send(TdApi.GetFile(id)) } }

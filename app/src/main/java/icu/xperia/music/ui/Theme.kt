@@ -100,6 +100,8 @@ fun seedOf(image: ImageBitmap): Seed {
     return Seed(atan2(b, a), (hypot(a, b) * 1.25f).coerceIn(0.07f, 0.17f))
 }
 
+fun seedColor(seed: Seed): Color = tone(40, seed.chroma, seed.hue)
+
 private fun scheme(seed: Seed, dark: Boolean): ColorScheme {
     val h = seed.hue
     val p = seed.chroma; val s = seed.chroma * 0.4f; val t = seed.chroma * 0.75f; val n = seed.chroma * 0.12f; val v = seed.chroma * 0.2f

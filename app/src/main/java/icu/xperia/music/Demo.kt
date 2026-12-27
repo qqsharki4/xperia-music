@@ -4,6 +4,7 @@ import icu.xperia.music.data.Track
 import icu.xperia.music.player.Playback
 import icu.xperia.music.player.PlayerState
 import icu.xperia.music.tg.Library
+import org.drinkless.tdlib.TdApi
 import org.json.JSONArray
 import java.io.File
 
@@ -16,6 +17,13 @@ object Demo {
     var screen = ""
         private set
 
+    /** Вместо файла из Telegram все треки играют один локальный. */
+    fun file(): TdApi.File? {
+        if (!on) return null
+        val f = File(App.instance.filesDir, "demo.wav")
+        return TdApi.File(1, f.length(), f.length(), TdApi.LocalFile(f.path, true, true, false, true, 0, f.length(), f.length()), TdApi.RemoteFile("", "", false, true, 0))
+    }
+
     fun init() {
         val file = File(App.instance.filesDir, "demo.json")
         if (!file.exists()) return
@@ -24,6 +32,7 @@ object Demo {
         val a = JSONArray(file.readText())
         val tracks = List(a.length()) { Track.fromJson(a.getJSONObject(it)) }
         Library.showDemo(tracks)
+        if (screen == "play") return // настоящее воспроизведение, его запускает Home
         Playback.demoPosition = 83_000
         Playback.state.value = PlayerState(track = tracks[1], index = 1, queue = tracks, playing = true)
     }

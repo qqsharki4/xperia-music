@@ -70,6 +70,7 @@ import icu.xperia.music.App
 import icu.xperia.music.Demo
 import icu.xperia.music.player.Playback
 import icu.xperia.music.tg.Accounts
+import icu.xperia.music.tg.Library
 import icu.xperia.music.tg.TdClient
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
@@ -139,6 +140,7 @@ private fun Home() {
         { text -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) } }
     }
     BackHandler(tab != 0) { tab = 0 }
+    if (Demo.screen == "play") LaunchedEffect(Unit) { Playback.play(Library.tracks.value, 1) }
     CompositionLocalProvider(LocalToast provides toast, LocalBottom provides bottom) {
         Box(Modifier.fillMaxSize()) {
             when (screen) {

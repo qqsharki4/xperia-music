@@ -2,6 +2,7 @@ package icu.xperia.music.player
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -79,9 +80,10 @@ object Playback {
 
     val MediaItem.track: Track? get() = localConfiguration?.tag as? Track
 
-    private fun item(t: Track) = MediaItem.Builder()
+    private fun item(t: Track): MediaItem = MediaItem.Builder().also { CoverLoader.tracks[t.key] = t }
         .setMediaId(t.key).setUri(Uri.parse(t.uri)).setTag(t)
-        .setMediaMetadata(MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setIsPlayable(true).build())
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setIsPlayable(true)
+            .setExtras(Bundle().apply { putString(CoverLoader.TRACK, t.key) }).build())
         .build()
 
     fun play(queue: List<Track>, index: Int) {
