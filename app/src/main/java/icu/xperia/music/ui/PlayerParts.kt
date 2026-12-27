@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -175,6 +176,10 @@ internal class PlayClock {
 
     /** Растёт на каждом кадре. Кто его прочитал при рисовании, тот перерисуется. */
     val frame = mutableIntStateOf(0)
+
+    /** То же, но не чаще 30 раз в секунду. */
+    val slow = mutableIntStateOf(0)
+    private var since = 0f
     var seconds = 0f; private set
     var turn = 0f; private set
     var bass = 0f; private set
@@ -243,6 +248,8 @@ internal class PlayClock {
         bass = ease(bass, level, if (level > bass) 40f else 220f)
         if (playing) { seconds += dt / 1000f; turn += dt / 1000f * (0.16f + 0.25f * bass + 0.5f * beat) }
         frame.intValue++
+        since += dt
+        if (since >= 30f) { since = 0f; slow.intValue++ }
     }
 }
 
@@ -266,22 +273,13 @@ internal fun Glow(c: PlayerColors, clock: PlayClock, dim: () -> Float) {
         0f to color, 0.2f to color.copy(alpha = 0.88f), 0.4f to color.copy(alpha = 0.6f), 0.6f to color.copy(alpha = 0.32f), 0.8f to color.copy(alpha = 0.12f), 1f to color.copy(alpha = 0f),
         center = Offset.Zero, radius = 100f,
     ).also { brushes[i] = color to it }
-    // Рисуется вчетверо мельче и растягивается: пятнам это не видно, а работы видеочипу в 16 раз меньше
-    val shrink = 4
-    Canvas(Modifier.fillMaxSize().layout { m, limits ->
-        val p = m.measure(Constraints.fixed((limits.maxWidth / shrink).coerceAtLeast(1), (limits.maxHeight / shrink).coerceAtLeast(1)))
-        layout(limits.maxWidth, limits.maxHeight) {
-            p.placeWithLayer(0, 0) {
-                scaleX = limits.maxWidth.toFloat() / p.width; scaleY = limits.maxHeight.toFloat() / p.height
-                transformOrigin = TransformOrigin(0f, 0f); compositingStrategy = CompositingStrategy.Offscreen; clip = true
-            }
-        }
-    }) {
-        clock.frame.intValue
+    // Пятна лежат отдельным слоем и обновляются 30 раз в секунду: плывут они медленно, а видеочипу в разы легче
+    Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        clock.slow.intValue
         val w = size.width; val h = size.height
         val dark = c.to.dark
         val strength = presence.value * (1 - 0.55f * dim())
-        drawRect(c.background) // на прозрачном слое бледные цвета округлялись бы и давали сетку
+        drawRect(c.background) // непрозрачный слой и без сетки от округления цветов, и дешевле
         for (i in 0..3) {
             val a = clock.turn * GLOW_SPIN[i] + i * PI.toFloat() / 2
             val x = w * (0.5f + cos(a) * GLOW_X[i]); val y = h * (0.42f + sin(a) * GLOW_Y[i])

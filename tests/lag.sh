@@ -16,5 +16,21 @@ measure() { # имя, x и y кнопки текста
   adb shell input tap 400 "$4"; sleep 3; adb shell input tap "$2" "$3"; sleep 4
   adb shell dumpsys gfxinfo $P reset >/dev/null; sleep 12
   adb shell dumpsys gfxinfo $P > "out/gfx_$1.txt"; adb exec-out screencap -p > "out/lag_$1.png"
+  : > frames.txt; adb shell dumpsys gfxinfo $P reset >/dev/null
+  for _ in 1 2 3 4 5 6 7; do sleep 2; adb shell dumpsys gfxinfo $P framestats >> frames.txt; done
+  python3 - "$1" <<'X'
+# Работа самого приложения на кадр. Время видеочипа не считаем: на эмуляторе его роль играет процессор
+import sys
+seen={}; head=None
+for l in open("frames.txt"):
+    p=l.strip().rstrip(",").split(",")
+    if p[0]=="Flags": head=p; continue
+    if head and len(p)==len(head) and p[0]=="0":
+        f=dict(zip(head,map(int,p))); seen[f["IntendedVsync"]]=((f["SyncQueued"]-f["HandleInputStart"])/1e6,(f["IssueDrawCommandsStart"]-f["SyncStart"])/1e6)
+def q(v,k): v=sorted(v); return round(v[min(len(v)-1,int(len(v)*k))],1)
+for name,i in (("ui",0),("sync",1)):
+    v=[x[i] for x in seen.values()]
+    if v: print("LAG",sys.argv[1],name,"frames",len(v),"p50",q(v,.5),"p90",q(v,.9),"p99",q(v,.99),"max",q(v,1))
+X
   echo "LAG $1: $(grep -E 'Total frames|Janky frames:|50th percentile|90th percentile|99th percentile' "out/gfx_$1.txt" | head -5 | tr -s ' \n' ' ')"
 }
