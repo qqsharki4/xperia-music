@@ -143,7 +143,7 @@ private fun Searching(scan: Shelf.Scan, albums: Int) {
         }
         Stack(scan.latest)
     }
-    LinearWavyProgressIndicator({ progress }, Modifier.fillMaxWidth())
+    LinearWavyProgressIndicator({ progress }, Modifier.fillMaxWidth(), trackColor = c.onSecondaryContainer.copy(alpha = 0.18f))
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Row {
             Rolling(scan.done, t.titleMedium, c.onSecondaryContainer)
