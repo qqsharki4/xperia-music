@@ -1,10 +1,5 @@
 package icu.xperia.music.ui
 
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.LinearEasing
@@ -161,14 +156,6 @@ fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
     Box(Modifier.bouncy(RoundedCornerShape(corner), onClick = onClick).background(back).heightIn(min = 40.dp).padding(horizontal = 16.dp), Alignment.Center) {
         Text(text, color = if (selected) c.onPrimary else c.onSurfaceVariant, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
-}
-
-/** Круговая загрузка Material 3: волна бежит по кругу. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun Spinner(size: Dp, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
-    val stroke = with(LocalDensity.current) { Stroke((size.toPx() / 11).coerceAtLeast(2.dp.toPx()), cap = StrokeCap.Round) }
-    CircularWavyProgressIndicator(modifier.size(size), color, color.copy(alpha = 0.22f), stroke, stroke, wavelength = size / 3)
 }
 
 /** Прыгающие полоски у играющего трека. */

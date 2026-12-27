@@ -1,5 +1,7 @@
 package icu.xperia.music.ui
 
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import android.graphics.BitmapShader
 import android.graphics.Camera
 import android.graphics.Matrix
@@ -190,6 +192,7 @@ fun MiniPlayer(state: PlayerState, onOpen: () -> Unit) {
 
 /** Кнопка меняет форму: пауза угловатая, «играть» круглая. */
 @Composable
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun PlayButton(state: PlayerState, modifier: Modifier, playingCorner: Int, pausedCorner: Int, icon: Int, source: MutableInteractionSource = remember { MutableInteractionSource() }) {
     val c = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
@@ -199,7 +202,7 @@ private fun PlayButton(state: PlayerState, modifier: Modifier, playingCorner: In
             .combinedClickable(source, ripple()) { haptic.performHapticFeedback(HapticFeedbackType.ContextClick); Playback.toggle() },
         Alignment.Center,
     ) {
-        if (state.buffering) Spinner((icon * 1.15f).dp, color = c.onPrimary)
+        if (state.buffering) LoadingIndicator(Modifier.size((icon * 1.5f).dp), color = c.onPrimary)
         else AnimatedContent(state.active, transitionSpec = { (scaleIn() + fadeIn()) togetherWith (scaleOut() + fadeOut()) }, label = "icon") { on ->
             Icon(if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (on) "Пауза" else "Играть", Modifier.size(icon.dp), c.onPrimary)
         }

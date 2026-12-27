@@ -1,5 +1,7 @@
 package icu.xperia.music.ui
 
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -411,6 +413,7 @@ internal fun speedText(v: Float) = "%.2f".format(java.util.Locale.US, v).trimEnd
 
 /** Назад, играть, дальше. Нажатая раздаётся и теснит соседей, удержание перематывает. */
 @Composable
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun Transport(state: PlayerState, c: PlayerColors, onSkip: (Int) -> Unit, onRate: (Float) -> Unit, modifier: Modifier = Modifier) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -469,7 +472,7 @@ internal fun Transport(state: PlayerState, c: PlayerColors, onSkip: (Int) -> Uni
     Row(modifier, Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         Part(0, side, "Назад") { skipIcon(path, c.onTonal, slides[0].value, back = true) }
         Part(1, 72f, if (state.active) "Пауза" else "Играть", content = {
-            if (state.buffering) Spinner(36.dp, color = c.onAccent)
+            if (state.buffering) LoadingIndicator(Modifier.size(48.dp), color = c.onAccent)
         }) { if (!state.buffering) playIcon(path, c.onAccent, pause.value) }
         Part(2, side, "Дальше") { skipIcon(path, c.onTonal, slides[1].value, back = false) }
     }
