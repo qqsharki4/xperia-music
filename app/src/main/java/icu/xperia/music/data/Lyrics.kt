@@ -266,7 +266,7 @@ object LyricsWeb {
             val (i, answer) = withTimeoutOrNull((until - passed()).coerceAtLeast(1)) { answers.receive() } ?: break
             got[i] = answer
             val top = best() ?: continue
-            if (top.value!!.getOrNull()!!.rank > 0) continue
+            if (top.value!!.getOrNull()!!.rank > 0) { if (top.value!!.getOrNull()!!.rank == 1) until = minOf(until, passed() + 4 * GRACE); continue }
             if ((0 until top.index).all { got[it] != null }) break
             until = minOf(until, passed() + GRACE)
         }
@@ -274,7 +274,7 @@ object LyricsWeb {
         val top = best()?.value?.getOrNull()
         val failure = got.firstNotNullOfOrNull { it?.exceptionOrNull() }
         if (top == null && got.none { it?.isSuccess == true }) throw failure ?: IOException("Базы текстов не отвечают")
-        Result(top?.lyrics, got.all { it?.isSuccess == true })
+        Result(top?.lyrics, got.count { it?.isSuccess == true } >= sources.size - 2) // одна-две базы лежат почти всегда
     }
 
     private fun hit(raw: List<RawLine>, source: String): Hit? {
@@ -387,8 +387,8 @@ object LyricsStore {
         if (!force && saved != null && (saved.exact || old.optBoolean("picked") || old.optInt("bases") >= BASES)) return@withContext saved
         val found = try { LyricsWeb.find(track.title, track.artist, track.durationSec) }
             catch (e: Exception) { if (e is CancellationException || saved == null) throw e; return@withContext saved }
-        // Если какая-то база не ответила, в следующий раз попробуем найти лучше
-        if (found.lyrics != null && (found.lyrics.exact || found.complete)) cache.writeText(write(found.lyrics).toString())
+        // Если ответили не все, текст сохраняем для работы без сети, но в следующий раз попробуем найти лучше
+        if (found.lyrics != null) cache.writeText(write(found.lyrics).put("bases", if (found.complete) BASES else 0).toString())
         found.lyrics ?: saved
     }
 
