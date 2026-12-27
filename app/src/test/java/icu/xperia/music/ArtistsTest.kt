@@ -26,6 +26,13 @@ class ArtistsTest {
         assertEquals(listOf("Кино", "Раз", "Два"), a.of("Кино", "Три (feat. Раз & Два) [Remix]"))
         assertEquals(listOf("Кино", "Раз"), a.of("Кино", "Три ft. Раз"))
     }
+    @Test fun waysToWriteGuest() {
+        for (title in listOf("Песня feat. CUPSIZE", "Песня feat CUPSIZE", "Песня feat.CUPSIZE", "Песня ft. CUPSIZE", "Песня ft CUPSIZE", "Песня Feat. CUPSIZE", "Песня (feat. CUPSIZE)", "Песня [ft. CUPSIZE]",
+            "Песня (feat CUPSIZE) (Remix)", "Песня feat. CUPSIZE (prod. Кто-то)", "Песня feat. CUPSIZE prod. Кто-то", "Песня feat. CUPSIZE - Remix", "Песня (Remix feat. CUPSIZE)", "Песня при участии CUPSIZE"))
+            assertEquals(title, listOf("Кино", "CUPSIZE"), a.of("Кино", title))
+        assertEquals(listOf("Кино"), a.of("Кино", "Live at Ft Worth"))
+        assertEquals(listOf("Кино"), a.of("Кино", "Defeat the enemy"))
+    }
     @Test fun bandStaysWhole() = assertEquals(listOf("Marlow & June"), a.of("Marlow & June"))
     @Test fun pairOfKnownSplits() {
         assertEquals(listOf("Скриптонит", "Незнакомец"), a.of("Скриптонит & Незнакомец"))
