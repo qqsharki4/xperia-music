@@ -38,6 +38,8 @@ data class PlayerState(
     val queue: List<Track> = emptyList(),
     /** Плейлист, альбом или чат, из которого включили музыку. */
     val source: List<Track> = emptyList(),
+    /** Что это за место, см. Origin. */
+    val origin: String = "",
     val playing: Boolean = false,
     val buffering: Boolean = false,
     val shuffle: Boolean = false,
@@ -132,7 +134,7 @@ object Playback {
             val order = ArrayList<Int>()
             var i = timeline.getFirstWindowIndex(true)
             while (i != C.INDEX_UNSET) { order += i; i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, true) }
-            Resume.queue(List(player.mediaItemCount) { player.getMediaItemAt(it).track!! }, state.value.source, order.toIntArray())
+            Resume.queue(List(player.mediaItemCount) { player.getMediaItemAt(it).track!! }, state.value.source, order.toIntArray(), state.value.origin)
         }
     }
 
@@ -151,7 +153,7 @@ object Playback {
         App.scope.launch(Dispatchers.Main) {
             val saved = Resume.load() ?: return@launch
             if (player.mediaItemCount > 0) return@launch // уже успели что-то включить
-            state.update { it.copy(source = saved.source) }
+            state.update { it.copy(source = saved.source, origin = saved.origin) }
             player.setMediaItems(saved.queue.map(::item), saved.index, saved.positionMs)
             saved.order?.let { player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(it, System.nanoTime())) }
         }
@@ -255,34 +257,34 @@ object Playback {
             .setExtras(Bundle().apply { putString(CoverLoader.TRACK, t.key) }).build())
         .build()
 
-    fun play(queue: List<Track>, index: Int) {
+    fun play(queue: List<Track>, index: Int, origin: String = "") {
         startService()
-        state.update { it.copy(source = queue) }
+        state.update { it.copy(source = queue, origin = origin) }
         player.setMediaItems(queue.map(::item), index, 0)
         player.prepare()
         resume()
     }
 
     /** Нажатие на трек в списке: играющий ставит на паузу и продолжает, любой другой включает. */
-    fun tap(queue: List<Track>, index: Int) {
+    fun tap(queue: List<Track>, index: Int, origin: String = "") {
         val current = player.currentMediaItem?.track
-        if (current != null && current.key == queue.getOrNull(index)?.key && player.playbackState != Player.STATE_ENDED) toggle() else play(queue, index)
+        if (current != null && current.key == queue.getOrNull(index)?.key && player.playbackState != Player.STATE_ENDED) toggle() else play(queue, index, origin)
     }
 
     /** Трек, найденный поиском в плеере. Если его уже нет в очереди, плейлист включается заново с этого места. */
     fun jump(t: Track, list: List<Track>) {
         val at = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).track?.key == t.key }
         when {
-            at == null -> play(list, list.indexOfFirst { it.key == t.key }.coerceAtLeast(0))
+            at == null -> play(list, list.indexOfFirst { it.key == t.key }.coerceAtLeast(0), if (state.value.source.size > 1) state.value.origin else "")
             at == player.currentMediaItemIndex -> resume()
             else -> { player.seekToDefaultPosition(at); resume() }
         }
     }
 
-    fun shuffleAll(queue: List<Track>) {
+    fun shuffleAll(queue: List<Track>, origin: String = "") {
         if (queue.isEmpty()) return
         player.shuffleModeEnabled = true
-        play(queue, queue.indices.random())
+        play(queue, queue.indices.random(), origin)
     }
 
     fun playNext(t: Track) {

@@ -15,7 +15,7 @@ import java.io.File
 
 /** Где остановились: очередь лежит в файле, а место в ней отдельно, потому что меняется каждые несколько секунд. */
 object Resume {
-    class Saved(val queue: List<Track>, val source: List<Track>, val order: IntArray?, val index: Int, val positionMs: Long)
+    class Saved(val queue: List<Track>, val source: List<Track>, val order: IntArray?, val index: Int, val positionMs: Long, val origin: String)
 
     private val disk = Dispatchers.IO.limitedParallelism(1)
     private val file get() = File(App.instance.filesDir, "queue.json")
@@ -24,11 +24,11 @@ object Resume {
     fun place(track: Track, index: Int, positionMs: Long) = place.edit { putString("key", track.key); putInt("index", index); putLong("ms", positionMs) }
 
     /** order: порядок перемешивания, чтобы после перезапуска дальше шли те же треки. */
-    fun queue(queue: List<Track>, source: List<Track>, order: IntArray) {
+    fun queue(queue: List<Track>, source: List<Track>, order: IntArray, origin: String) {
         App.scope.launch(disk) {
             runCatching {
                 if (queue.isEmpty()) { file.delete(); return@launch }
-                val json = JSONObject().put("queue", pack(queue)).put("order", JSONArray(order.toList()))
+                val json = JSONObject().put("queue", pack(queue)).put("order", JSONArray(order.toList())).put("origin", origin)
                 if (source != queue) json.put("source", pack(source))
                 val tmp = File(App.instance.filesDir, "queue.tmp")
                 tmp.writeText(json.toString())
@@ -47,7 +47,7 @@ object Resume {
             val key = place.getString("key", null)
             val index = place.getInt("index", 0).takeIf { queue.getOrNull(it)?.key == key } ?: queue.indexOfFirst { it.key == key }
             val order = json.optJSONArray("order")?.let { a -> IntArray(a.length()) { a.getInt(it) } }?.takeIf { it.size == queue.size && it.sorted() == queue.indices.toList() }
-            Saved(queue, json.optJSONArray("source")?.let { unpack(it).filter(::playable) } ?: queue, order, index.coerceAtLeast(0), if (index >= 0) place.getLong("ms", 0) else 0)
+            Saved(queue, json.optJSONArray("source")?.let { unpack(it).filter(::playable) } ?: queue, order, index.coerceAtLeast(0), if (index >= 0) place.getLong("ms", 0) else 0, json.optString("origin"))
         }.getOrNull()
     }
 

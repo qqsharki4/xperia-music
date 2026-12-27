@@ -134,7 +134,7 @@ fun Mosaic(tracks: List<Track>, shape: Shape, modifier: Modifier, favorites: Boo
 /** Общий вид альбома, исполнителя и плейлиста. */
 @Composable
 private fun CollectionScreen(
-    title: String, subtitle: String, tracks: List<Track>, onBack: () -> Unit, cover: @Composable (Modifier) -> Unit,
+    origin: String, title: String, subtitle: String, tracks: List<Track>, onBack: () -> Unit, cover: @Composable (Modifier) -> Unit,
     actions: @Composable RowScope.() -> Unit = {}, onSubtitle: (() -> Unit)? = null, before: @Composable () -> Unit = {}, empty: @Composable () -> Unit = {},
     extra: @Composable (Int, Track, () -> Unit) -> Unit = { _, _, _ -> },
 ) {
@@ -155,8 +155,8 @@ private fun CollectionScreen(
                 Text(subtitle, Modifier.padding(top = 4.dp).then(if (onSubtitle != null) Modifier.bouncy(RoundedCornerShape(8.dp), onClick = onSubtitle) else Modifier),
                     style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
                 if (tracks.isNotEmpty()) Row(Modifier.padding(vertical = 16.dp), Arrangement.spacedBy(8.dp)) {
-                    Tile(Icons.Rounded.PlayArrow, "Играть", Modifier.weight(1f), strong = true) { Playback.player.shuffleModeEnabled = false; Playback.play(tracks, 0) }
-                    Tile(Icons.Rounded.Shuffle, "Вперемешку", Modifier.weight(1f)) { Playback.shuffleAll(tracks) }
+                    Tile(Icons.Rounded.PlayArrow, "Играть", Modifier.weight(1f), strong = true) { Playback.player.shuffleModeEnabled = false; Playback.play(tracks, 0, origin) }
+                    Tile(Icons.Rounded.Shuffle, "Вперемешку", Modifier.weight(1f)) { Playback.shuffleAll(tracks, origin) }
                 }
             }
         }
@@ -164,7 +164,7 @@ private fun CollectionScreen(
         if (tracks.isEmpty()) item { empty() }
         if (tracks.size > 6) item(key = "search") { SearchField(filter, "Найти здесь", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) { filter = it } }
         if (tracks.isNotEmpty() && shown.isEmpty()) item { Text("Ничего не нашлось", Modifier.padding(20.dp), color = c.onSurfaceVariant) }
-        itemsIndexed(shown) { row, (i, t) -> TrackRow(t, row, shown.size, { Playback.tap(tracks, i) }) { close -> TrackMenu(t, close) { extra(i, t, close) } } }
+        itemsIndexed(shown) { row, (i, t) -> TrackRow(t, row, shown.size, { Playback.tap(tracks, i, origin) }) { close -> TrackMenu(t, close) { extra(i, t, close) } } }
     }
 }
 
@@ -177,7 +177,7 @@ fun AlbumScreen(key: String, onBack: () -> Unit) {
     val open = LocalOpen.current
     val album = remember(library, tags, key) { Shelf.albums(library, tags).find { it.key == key } }
     if (album == null) { Message("Альбома больше нет", "Его треки удалены из чатов") { TextButton(onBack) { Text("Назад") } }; return }
-    CollectionScreen(album.title, "${album.artist}\n${summary(album.tracks)}", album.tracks, onBack,
+    CollectionScreen("album/$key", album.title, "${album.artist}\n${summary(album.tracks)}", album.tracks, onBack,
         { Cover(album.tracks.first(), RoundedCornerShape(32.dp), it, size = CARD) },
         actions = { val addTo = LocalAddTo.current; Round(Icons.AutoMirrored.Rounded.PlaylistAdd, "В плейлист", false) { addTo(album.tracks) } },
         onSubtitle = { open("artist/${Shelf.mainArtist(album.artist)}") })
@@ -196,7 +196,7 @@ fun ArtistScreen(name: String, onBack: () -> Unit) {
             if (p.isEmpty()) "" else "\nСлушал ${hours(p.sumOf { it.listenedMs })}, ${plural(p.count { it.counted }, "раз", "раза", "раз")}"
         }
     }
-    CollectionScreen(name, summary(tracks) + listened, tracks, onBack, { m -> Mosaic(tracks, RoundedCornerShape(percent = 50), m) },
+    CollectionScreen("artist/$name", name, summary(tracks) + listened, tracks, onBack, { m -> Mosaic(tracks, RoundedCornerShape(percent = 50), m) },
         before = {
             if (albums.isNotEmpty()) Column {
                 Heading("Альбомы")
@@ -229,7 +229,7 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
     var removing by remember { mutableStateOf<Track?>(null) }
     val favorites = id == Shelf.FAVORITES
     fun swap(i: Int, j: Int) = Shelf.edit(id) { old -> old.toMutableList().apply { if (i in indices && j in indices) add(j, removeAt(i)) } }
-    CollectionScreen(list.name, summary(list.tracks), list.tracks, onBack, { Mosaic(list.tracks, RoundedCornerShape(32.dp), it, favorites) },
+    CollectionScreen("playlist/$id", list.name, summary(list.tracks), list.tracks, onBack, { Mosaic(list.tracks, RoundedCornerShape(32.dp), it, favorites) },
         actions = {
             if (!favorites) {
                 Round(Icons.Rounded.Delete, "Удалить плейлист", false) { dialog = "delete" }

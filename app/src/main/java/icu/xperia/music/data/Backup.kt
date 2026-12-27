@@ -41,7 +41,9 @@ object Backup {
             if (tracks > mostTracks) { mostTracks = tracks; mostTracksDay = day.toString() }
         }
         val own = JSONArray()
-        plays.forEach { own.put(JSONObject().put("t", it.title).put("a", it.artist).put("d", it.durationSec).put("s", it.startedAt).put("l", it.listenedMs).put("c", it.counted).put("e", it.timed)) }
+        plays.forEach { own.put(JSONObject().put("t", it.title).put("a", it.artist).put("d", it.durationSec).put("s", it.startedAt).put("l", it.listenedMs).put("c", it.counted).put("e", it.timed)
+            // Номера плейлистов на другом телефоне другие
+            .apply { if (it.origin.isNotEmpty() && !it.origin.startsWith("playlist/")) put("o", it.origin) }) }
         return JSONObject().put("total_seconds", allSeconds).put("total_tracks", allTracks)
             .put("max_day_tracks", mostTracks).put("max_day_tracks_date", mostTracksDay)
             .put("max_day_seconds", mostSeconds).put("max_day_seconds_date", mostSecondsDay)
@@ -53,7 +55,7 @@ object Backup {
         val o = JSONObject(text)
         o.optJSONArray(OWN)?.let { a ->
             return List(a.length()) { a.getJSONObject(it) }.map {
-                Play(0, it.getString("t"), it.getString("a"), it.optInt("d"), it.getLong("s"), it.getLong("l").coerceAtLeast(0), it.optBoolean("c"), it.optBoolean("e", true))
+                Play(0, it.getString("t"), it.getString("a"), it.optInt("d"), it.getLong("s"), it.getLong("l").coerceAtLeast(0), it.optBoolean("c"), it.optBoolean("e", true), it.optString("o"))
             }
         }
         val days = o.optJSONObject("days") ?: throw IllegalArgumentException("Это не файл статистики")

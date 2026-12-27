@@ -1,5 +1,6 @@
 package icu.xperia.music.ui
 
+import icu.xperia.music.player.Origin
 import icu.xperia.music.tg.Library
 import icu.xperia.music.data.Owned
 import android.os.SystemClock
@@ -159,7 +160,7 @@ fun SearchScreen() {
                     i, items.size, f.title, f.subtitle + t?.let { " · " + time(it.durationSec * 1000L) }.orEmpty(), selected = active,
                     onLongClick = t?.let { { addTo(listOf(it)) } },
                     onClick = {
-                        if (t == null) { if (own != null) Playback.tap(listOf(own), 0) else add(f, true) }
+                        if (t == null) { if (own != null) Origin.play(own, "") else add(f, true) }
                         else {
                             val playable = items.mapNotNull { it.track }
                             Playback.tap(playable, playable.indexOf(t))

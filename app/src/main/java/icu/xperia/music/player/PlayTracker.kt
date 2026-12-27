@@ -32,7 +32,7 @@ sealed interface PlayEvent {
 object PlayTracker : Player.Listener {
     val listeners = CopyOnWriteArrayList<(PlayEvent) -> Unit>()
 
-    private class Session(var track: Track) {
+    private class Session(var track: Track, val origin: String) {
         val startedAt = System.currentTimeMillis()
         var listened = 0L
         var counted = false
@@ -101,7 +101,7 @@ object PlayTracker : Player.Listener {
         val t = player.currentMediaItem?.track ?: return
         lastTick = SystemClock.elapsedRealtime()
         lastSave = 0
-        current = Session(t).also { emit(PlayEvent.Started(t, it.startedAt)) }
+        current = Session(t, Playback.state.value.origin).also { emit(PlayEvent.Started(t, it.startedAt)) }
     }
 
     private fun accumulate() {
@@ -135,7 +135,7 @@ object PlayTracker : Player.Listener {
         val listened = s.listened
         val counted = s.counted
         App.scope.launch(db) {
-            if (s.rowId == 0L) s.rowId = History.insert(s.track, s.startedAt, listened, counted)
+            if (s.rowId == 0L) s.rowId = History.insert(s.track, s.startedAt, listened, counted, s.origin)
             else History.update(s.rowId, listened, counted)
         }
     }

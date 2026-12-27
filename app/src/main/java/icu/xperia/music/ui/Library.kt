@@ -85,6 +85,7 @@ fun LibraryScreen() {
     // Один и тот же файл может лежать в нескольких чатах, в общем списке он нужен один раз
     val all = remember(everything, chat) { if (chat == 0L) everything.distinctBy { it.uniqueId } else everything.filter { it.chatId == chat } }
     val title = account.chats.find { it.id == chat }?.title ?: account.chats.singleOrNull()?.title ?: "Моя музыка"
+    val origin = if (chat == 0L) "" else "chat/$chat"
     val words = filter.trim()
     val shown = remember(all, words) { if (words.isEmpty()) all else all.filter { it.title.contains(words, true) || it.artist.contains(words, true) } }
 
@@ -135,10 +136,10 @@ fun LibraryScreen() {
             if (words.isNotEmpty()) item { Spacer(Modifier.height(12.dp)) }
             if (all.isNotEmpty() && words.isEmpty()) item {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
-                    Tile(Icons.Rounded.Shuffle, "Вперемешку", Modifier.weight(1.4f), strong = true, enabled = shown.isNotEmpty()) { Playback.shuffleAll(shown) }
+                    Tile(Icons.Rounded.Shuffle, "Вперемешку", Modifier.weight(1.4f), strong = true, enabled = shown.isNotEmpty()) { Playback.shuffleAll(shown, origin) }
                     Tile(Icons.Rounded.PlayArrow, "Подряд", Modifier.weight(1f), enabled = shown.isNotEmpty()) {
                         Playback.player.shuffleModeEnabled = false
-                        Playback.play(shown, 0)
+                        Playback.play(shown, 0, origin)
                     }
                 }
             }
@@ -147,7 +148,7 @@ fun LibraryScreen() {
                 item {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         itemsIndexed(all.take(12), key = { _, t -> t.key }) { i, t ->
-                            Column(Modifier.width(148.dp).bouncy(RoundedCornerShape(26.dp)) { Playback.tap(all, i) }) {
+                            Column(Modifier.width(148.dp).bouncy(RoundedCornerShape(26.dp)) { Playback.tap(all, i, origin) }) {
                                 Cover(t, RoundedCornerShape(26.dp), Modifier.size(148.dp), size = CARD)
                                 Text(t.title, Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(t.artist, Modifier.padding(horizontal = 6.dp).padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -163,7 +164,7 @@ fun LibraryScreen() {
             if (all.isNotEmpty() && shown.isEmpty()) item { Text("Ничего не нашлось", Modifier.padding(20.dp), color = c.onSurfaceVariant) }
             // Поиск только помогает найти: играет весь список с этого места
             itemsIndexed(shown, key = { _, t -> "l" + t.key }) { i, t ->
-                TrackRow(t, i, shown.size, { Playback.tap(all, all.indexOf(t)) }) { close ->
+                TrackRow(t, i, shown.size, { Playback.tap(all, all.indexOf(t), origin) }) { close ->
                     TrackMenu(t, close) { Item("Удалить из чата", Icons.Rounded.Delete, danger = true) { deleting = t; close() } }
                 }
             }

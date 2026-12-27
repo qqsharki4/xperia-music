@@ -1,5 +1,6 @@
 package icu.xperia.music.ui
 
+import icu.xperia.music.player.Origin
 import icu.xperia.music.data.searchTerms
 import icu.xperia.music.data.matches
 import icu.xperia.music.data.Run
@@ -212,7 +213,7 @@ fun StatsScreen() {
             Pair2({ Number(hours(n.perDayMs), "в среднем за день", c.surfaceContainer, c.onSurface, it) }, { Number("${n.skippedPercent}%", "пропущено раньше половины", c.surfaceContainer, c.onSurface, it) })
             n.bestDay?.let { (day, ms) -> Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { Number(hours(ms), "самый музыкальный день: ${day.pretty()}", c.surfaceContainer, c.onSurface, Modifier.fillMaxWidth()) } }
         }
-        top("Любимые треки", r.tracks, tracksLimit, RoundedCornerShape(16.dp)) { row -> if (row.track != null) Playback.tap(listOf(row.track), 0) else open("artist/${Shelf.mainArtist(row.key.second)}") }
+        top("Любимые треки", r.tracks, tracksLimit, RoundedCornerShape(16.dp)) { row -> if (row.track != null) Origin.play(row.track, "") else open("artist/${Shelf.mainArtist(row.key.second)}") }
         top("Любимые исполнители", r.artists, artistsLimit, CircleShape) { row -> open("artist/${row.key.first}") }
         top("Любимые альбомы", r.albums, albumsLimit, RoundedCornerShape(16.dp)) { row ->
             Shelf.albums(library, tags).find { a -> a.tracks.any { it.uniqueId == row.track?.uniqueId } }?.let { open("album/${it.key}") }
@@ -326,7 +327,7 @@ private fun RunRow(r: Run, i: Int, count: Int, t: Track?, open: Boolean, onToggl
     }
     val tail = if (many) " · " + hours(r.listenedMs) else if (r.last.counted) "" else " · не дослушано"
     Column(Modifier.animateContentSize()) {
-        GroupRow(i, count, r.last.title, "${r.last.artist} · $at$tail", onClick = { if (many) onToggle() else t?.let { Playback.tap(listOf(it), 0) } },
+        GroupRow(i, count, r.last.title, "${r.last.artist} · $at$tail", onClick = { if (many) onToggle() else t?.let { Origin.play(it, r.last.origin) } },
             leading = { if (t != null) Cover(t, RoundedCornerShape(16.dp), Modifier.size(48.dp)) else Badge(Icons.Rounded.MusicNote, RoundedCornerShape(16.dp), size = 48.dp) },
             trailing = if (!many) null else { {
                 Row(Modifier.padding(end = 10.dp).clip(CircleShape).background(c.secondaryContainer).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -335,7 +336,7 @@ private fun RunRow(r: Run, i: Int, count: Int, t: Track?, open: Boolean, onToggl
                 }
             } })
         if (many && open) Column(Modifier.padding(start = 90.dp, end = 32.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
-            if (t != null) Text("Включить", Modifier.clip(CircleShape).clickable { Playback.tap(listOf(t), 0) }.background(c.primary).padding(horizontal = 16.dp, vertical = 8.dp), color = c.onPrimary, style = MaterialTheme.typography.labelLarge)
+            if (t != null) Text("Включить", Modifier.clip(CircleShape).clickable { Origin.play(t, r.last.origin) }.background(c.primary).padding(horizontal = 16.dp, vertical = 8.dp), color = c.onPrimary, style = MaterialTheme.typography.labelLarge)
             r.plays.forEach { p ->
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                     Text(if (p.timed) clock(p.startedAt) else "из файла", style = MaterialTheme.typography.bodyMedium)
