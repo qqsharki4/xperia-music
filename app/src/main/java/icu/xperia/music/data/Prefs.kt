@@ -5,31 +5,23 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 
+/** Общие настройки. Всё, что относится к аккаунту, лежит в tg/Accounts. */
 object Prefs {
     private lateinit var p: SharedPreferences
-
-    val chatId = MutableStateFlow(0L)
-    val chatTitle = MutableStateFlow("")
     val botName = MutableStateFlow(DEFAULT_BOT)
 
     fun init(context: Context) {
         p = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-        chatId.value = p.getLong("chat_id", 0)
-        chatTitle.value = p.getString("chat_title", "")!!
         botName.value = p.getString("bot", DEFAULT_BOT)!!
     }
 
-    val apiId: Int get() = p.getInt("api_id", 0)
-    val apiHash: String get() = p.getString("api_hash", "")!!
-    val hasApi: Boolean get() = apiId > 0 && apiHash.isNotEmpty()
+    var accounts: String
+        get() = p.getString("accounts", "[]")!!
+        set(value) = p.edit(commit = true) { putString("accounts", value) }
 
-    fun setApi(id: Int, hash: String) = p.edit(commit = true) { putInt("api_id", id); putString("api_hash", hash) }
-
-    fun setChat(id: Long, title: String) {
-        p.edit { putLong("chat_id", id); putString("chat_title", title) }
-        chatTitle.value = title
-        chatId.value = id
-    }
+    var activeAccount: Int
+        get() = p.getInt("active", 0)
+        set(value) = p.edit { putInt("active", value) }
 
     fun setBot(name: String) {
         val clean = name.trim().removePrefix("https://t.me/").removePrefix("@").ifEmpty { DEFAULT_BOT }

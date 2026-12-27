@@ -1,6 +1,7 @@
 package icu.xperia.music.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -40,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import icu.xperia.music.App
 import icu.xperia.music.data.Prefs
 import icu.xperia.music.player.Playback
+import icu.xperia.music.tg.Accounts
 import icu.xperia.music.tg.Found
 import icu.xperia.music.tg.InlineSearch
 import icu.xperia.music.tg.SearchPage
@@ -53,6 +56,8 @@ import kotlinx.coroutines.launch
 fun SearchScreen() {
     val bot by Prefs.botName.collectAsState()
     val state by Playback.state.collectAsState()
+    val account by Accounts.active.collectAsState()
+    var targets by remember { mutableStateOf(false) }
     val toast = LocalToast.current
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -86,7 +91,7 @@ fun SearchScreen() {
                 val track = InlineSearch.addToChat(f)
                 added[f.resultId] = true
                 if (track == null) toast("Отправил в чат, но бот пока не прислал трек")
-                else if (thenPlay) Playback.play(listOf(track), 0) else toast("Добавлено в мою музыку")
+                else if (thenPlay) Playback.play(listOf(track), 0) else toast("Добавлено: ${Accounts.get(f.account)?.target?.title.orEmpty()}")
             } catch (e: Exception) {
                 added.remove(f.resultId)
                 toast(e.human())
@@ -108,6 +113,12 @@ fun SearchScreen() {
             placeholder = { Text("Искать через @$bot") },
             trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, "Очистить") } },
         )
+        if (account.chats.size > 1) Box(Modifier.padding(horizontal = 8.dp)) {
+            TextButton({ targets = true }) { Text("Добавлять в: ${account.target?.title}") }
+            DropdownMenu(targets, { targets = false }) {
+                account.chats.forEach { c -> Item(c.title) { targets = false; Accounts.update(account.id) { it.copy(targetId = c.id) } } }
+            }
+        }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
         page?.botButton?.let { TextButton({ context.openLink("https://t.me/$bot") }, Modifier.padding(horizontal = 8.dp)) { Text(it) } }

@@ -4,8 +4,8 @@ import android.app.Application
 import icu.xperia.music.data.History
 import icu.xperia.music.data.Prefs
 import icu.xperia.music.plugins.PluginHost
+import icu.xperia.music.tg.Accounts
 import icu.xperia.music.tg.Library
-import icu.xperia.music.tg.Td
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,8 +18,8 @@ class App : Application() {
         installCrashLog()
         Prefs.init(this)
         History.init(this)
+        Accounts.init()
         Library.init()
-        Td.start()
         PluginHost.init()
     }
 

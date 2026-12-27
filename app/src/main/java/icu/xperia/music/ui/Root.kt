@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,11 +45,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import icu.xperia.music.App
-import icu.xperia.music.data.Prefs
 import icu.xperia.music.player.Playback
-import icu.xperia.music.tg.Td
+import icu.xperia.music.tg.Accounts
+import icu.xperia.music.tg.TdClient
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
+
+/** Соединение аккаунта, который сейчас на экране. */
+val LocalTd = staticCompositionLocalOf<TdClient> { error("Нет аккаунта") }
 
 /** Короткое сообщение внизу экрана. */
 val LocalToast = staticCompositionLocalOf<(String) -> Unit> { {} }
@@ -57,14 +61,21 @@ val LocalToast = staticCompositionLocalOf<(String) -> Unit> { {} }
 fun Root() {
     CrashDialog()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        val auth by Td.auth.collectAsState()
-        val chatId by Prefs.chatId.collectAsState()
-        when (auth) {
-            is TdApi.AuthorizationStateReady ->
-                if (chatId == 0L) ChatPicker(onDone = {}, onBack = null) else Home()
-            null, is TdApi.AuthorizationStateClosing, is TdApi.AuthorizationStateClosed, is TdApi.AuthorizationStateLoggingOut ->
-                Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-            else -> LoginScreen(auth!!)
+        val account by Accounts.active.collectAsState()
+        key(account.id) {
+            val td = remember { Accounts.client(account.id) }
+            CompositionLocalProvider(LocalTd provides td) {
+                val auth by td.auth.collectAsState()
+                when (val state = auth) {
+                    is TdApi.AuthorizationStateReady -> {
+                        var picking by remember { mutableStateOf(account.chats.isEmpty()) }
+                        if (picking) ChatPicker(first = true) { picking = false } else Home()
+                    }
+                    null, is TdApi.AuthorizationStateClosing, is TdApi.AuthorizationStateClosed, is TdApi.AuthorizationStateLoggingOut ->
+                        Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+                    else -> LoginScreen(state)
+                }
+            }
         }
     }
 }

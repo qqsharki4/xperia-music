@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -28,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -37,7 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import icu.xperia.music.tg.Td
+import icu.xperia.music.tg.Accounts
 import icu.xperia.music.tg.TdException
 import icu.xperia.music.tg.human
 import kotlinx.coroutines.launch
@@ -47,6 +49,8 @@ import org.drinkless.tdlib.TdApi
 @Composable
 fun ProxyScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
+    val td = LocalTd.current
+    val accounts by Accounts.list.collectAsState()
     val scope = rememberCoroutineScope()
     var list by remember { mutableStateOf<List<TdApi.AddedProxy>>(emptyList()) }
     val pings = remember { mutableStateMapOf<Int, String>() }
@@ -59,11 +63,11 @@ fun ProxyScreen(onBack: () -> Unit) {
     var pass by remember { mutableStateOf("") }
 
     suspend fun reload() {
-        list = Td.send(TdApi.GetProxies()).proxies.toList()
+        list = td.send(TdApi.GetProxies()).proxies.toList()
         list.forEach { p ->
             scope.launch {
                 pings[p.id] = "проверяю…"
-                pings[p.id] = try { "${(Td.send(TdApi.PingProxy(p.proxy)).seconds * 1000).toInt()} мс" } catch (_: Exception) { "не отвечает" }
+                pings[p.id] = try { "${(td.send(TdApi.PingProxy(p.proxy)).seconds * 1000).toInt()} мс" } catch (_: Exception) { "не отвечает" }
             }
         }
     }
@@ -80,11 +84,12 @@ fun ProxyScreen(onBack: () -> Unit) {
             Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Text("Прокси «${accounts.find { it.id == td.accountId }?.label.orEmpty()}». У других аккаунтов свои.", style = MaterialTheme.typography.bodyMedium)
             ConnectionLine()
             ListItem(
                 headlineContent = { Text("Без прокси") },
                 leadingContent = { RadioButton(list.none { it.isEnabled }, null) },
-                modifier = Modifier.clickable { act { Td.send(TdApi.DisableProxy()) } },
+                modifier = Modifier.clickable { act { td.send(TdApi.DisableProxy()) } },
             )
             list.forEach { p ->
                 val type = when (p.proxy.type) {
@@ -97,11 +102,21 @@ fun ProxyScreen(onBack: () -> Unit) {
                     headlineContent = { Text("${p.proxy.server}:${p.proxy.port}") },
                     supportingContent = { Text("$type · ${pings[p.id].orEmpty()}") },
                     leadingContent = { RadioButton(p.isEnabled, null) },
-                    trailingContent = { IconButton({ act { Td.send(TdApi.RemoveProxy(p.id)) } }) { Icon(Icons.Rounded.Delete, "Удалить") } },
-                    modifier = Modifier.clickable { act { Td.send(TdApi.EnableProxy(p.id)) } },
+                    trailingContent = { IconButton({ act { td.send(TdApi.RemoveProxy(p.id)) } }) { Icon(Icons.Rounded.Delete, "Удалить") } },
+                    modifier = Modifier.clickable { act { td.send(TdApi.EnableProxy(p.id)) } },
                 )
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+            accounts.filter { it.id != td.accountId }.forEach { other ->
+                OutlinedButton({
+                    act {
+                        val theirs = Accounts.client(other.id).send(TdApi.GetProxies()).proxies
+                        if (theirs.isEmpty()) throw TdException(0, "У «${other.label}» нет прокси")
+                        theirs.forEach { td.send(TdApi.AddProxy(it.proxy, it.isEnabled, "")) }
+                    }
+                }, Modifier.fillMaxWidth()) { Text("Скопировать прокси из «${other.label}»") }
+            }
 
             Text("Добавить", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -121,7 +136,7 @@ fun ProxyScreen(onBack: () -> Unit) {
             Button({
                 act {
                     val proxy = if (kind == 0) {
-                        val target = Td.send<TdApi.InternalLinkType>(TdApi.GetInternalLinkType(link.trim()))
+                        val target = td.send<TdApi.InternalLinkType>(TdApi.GetInternalLinkType(link.trim()))
                         (target as? TdApi.InternalLinkTypeProxy)?.proxy ?: throw TdException(0, "Это не ссылка на прокси")
                     } else TdApi.Proxy(
                         host.trim(), port.trim().toIntOrNull() ?: throw TdException(0, "Порт должен быть числом"),
@@ -131,7 +146,7 @@ fun ProxyScreen(onBack: () -> Unit) {
                             else -> TdApi.ProxyTypeHttp(user.trim(), pass, false)
                         },
                     )
-                    Td.send(TdApi.AddProxy(proxy, true, ""))
+                    td.send(TdApi.AddProxy(proxy, true, ""))
                     link = ""; host = ""; port = ""; user = ""; pass = ""
                 }
             }, Modifier.fillMaxWidth(), enabled = if (kind == 0) link.isNotBlank() else host.isNotBlank() && port.isNotBlank()) {

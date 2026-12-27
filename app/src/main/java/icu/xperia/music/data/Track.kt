@@ -6,6 +6,7 @@ import org.json.JSONObject
 
 /** Трек из чата (messageId != 0) или из поиска через бота (messageId == 0). */
 data class Track(
+    val account: Int,
     val chatId: Long,
     val messageId: Long,
     val title: String,
@@ -16,25 +17,26 @@ data class Track(
     val mini: String,
     val thumbRemoteId: String,
     val size: Long,
+    val date: Int,
 ) {
-    val key: String get() = if (messageId != 0L) "m/$chatId/$messageId" else "r/$uniqueId"
+    val key: String get() = if (messageId != 0L) "m/$account/$chatId/$messageId" else "r/$account/$uniqueId"
     val uri: String get() = "tdmusic://$key"
 
     fun toJson(): JSONObject = JSONObject()
-        .put("c", chatId).put("m", messageId).put("t", title).put("a", artist).put("d", durationSec)
+        .put("i", account).put("w", date).put("c", chatId).put("m", messageId).put("t", title).put("a", artist).put("d", durationSec)
         .put("r", remoteId).put("u", uniqueId).put("p", mini).put("h", thumbRemoteId).put("s", size)
 
     companion object {
         fun fromJson(o: JSONObject) = Track(
-            o.getLong("c"), o.getLong("m"), o.getString("t"), o.getString("a"), o.getInt("d"),
-            o.getString("r"), o.getString("u"), o.optString("p"), o.optString("h"), o.optLong("s"),
+            o.getInt("i"), o.getLong("c"), o.getLong("m"), o.getString("t"), o.getString("a"), o.getInt("d"),
+            o.getString("r"), o.getString("u"), o.optString("p"), o.optString("h"), o.optLong("s"), o.optInt("w"),
         )
 
-        fun from(audio: TdApi.Audio, chatId: Long = 0, messageId: Long = 0): Track {
+        fun from(account: Int, audio: TdApi.Audio, chatId: Long = 0, messageId: Long = 0, date: Int = 0): Track {
             val name = audio.fileName.orEmpty().substringBeforeLast('.')
             val file = audio.audio
             return Track(
-                chatId, messageId,
+                account, chatId, messageId,
                 title = audio.title.orEmpty().ifBlank { name.ifBlank { "Без названия" } },
                 artist = audio.performer.orEmpty().ifBlank { "Неизвестный исполнитель" },
                 durationSec = audio.duration,
@@ -44,6 +46,7 @@ data class Track(
                 thumbRemoteId = (audio.albumCoverThumbnail ?: audio.externalAlbumCovers?.maxByOrNull { it.width })
                     ?.file?.remote?.id.orEmpty(),
                 size = if (file.size > 0) file.size else file.expectedSize,
+                date = date,
             )
         }
     }

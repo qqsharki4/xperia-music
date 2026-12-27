@@ -3,7 +3,6 @@ package icu.xperia.music.tg
 import android.os.Build
 import icu.xperia.music.App
 import icu.xperia.music.BuildConfig
-import icu.xperia.music.data.Prefs
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,8 +17,8 @@ import kotlin.coroutines.resumeWithException
 
 class TdException(val code: Int, message: String) : Exception(message)
 
-/** Единственная точка общения с TDLib. */
-object Td {
+/** Соединение с Telegram для одного аккаунта. У каждого своя база, сессия, ключи и прокси. */
+class TdClient(val accountId: Int) {
     @Volatile private var client: Client? = null
 
     val auth = MutableStateFlow<TdApi.AuthorizationState?>(null)
@@ -31,6 +30,9 @@ object Td {
     /** Последнее известное состояние файлов; на fileLock ждёт источник данных плеера. */
     val files = ConcurrentHashMap<Int, TdApi.File>()
     val fileLock = Object()
+
+    /** После закрытия удалить аккаунт с телефона, а не запускать заново. */
+    @Volatile private var removeOnClose = false
 
     fun start() {
         runCatching { Client.execute(TdApi.SetLogVerbosityLevel(1)) }
@@ -53,16 +55,29 @@ object Td {
     private fun onAuth(state: TdApi.AuthorizationState) {
         auth.value = state
         when (state) {
-            is TdApi.AuthorizationStateWaitTdlibParameters -> if (Prefs.hasApi) sendParameters()
+            is TdApi.AuthorizationStateWaitTdlibParameters -> if (Accounts.get(accountId)?.hasApi == true) sendParameters()
+            is TdApi.AuthorizationStateReady -> client?.send(TdApi.GetMe()) { me ->
+                if (me is TdApi.User) Accounts.update(accountId) { it.copy(name = "${me.firstName} ${me.lastName}".trim()) }
+            }
             is TdApi.AuthorizationStateClosed -> {
                 files.clear()
-                start()
+                client = null
+                if (removeOnClose) {
+                    removeOnClose = false
+                    val last = Accounts.list.value.size == 1
+                    Accounts.drop(accountId)
+                    if (last) {
+                        Accounts.update(accountId) { it.copy(name = "", chats = emptyList(), targetId = 0) }
+                        start()
+                    }
+                } else start()
             }
         }
     }
 
     private fun sendParameters() {
-        val dir = File(App.instance.filesDir, "tdlib")
+        val account = Accounts.get(accountId) ?: return
+        val dir = Accounts.folder(accountId)
         val params = TdApi.SetTdlibParameters().apply {
             databaseDirectory = dir.path
             filesDirectory = File(dir, "files").path
@@ -70,8 +85,8 @@ object Td {
             useFileDatabase = true
             useChatInfoDatabase = true
             useMessageDatabase = true
-            apiId = Prefs.apiId
-            apiHash = Prefs.apiHash
+            apiId = account.apiId
+            apiHash = account.apiHash
             systemLanguageCode = Locale.getDefault().language.ifEmpty { "en" }
             deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
             systemVersion = "Android ${Build.VERSION.RELEASE}"
@@ -84,10 +99,16 @@ object Td {
 
     /** Сохраняет ключи. Если TDLib уже запущен с другими ключами, перезапускает его. */
     fun setApi(id: Int, hash: String) {
-        Prefs.setApi(id, hash)
+        Accounts.update(accountId) { it.copy(apiId = id, apiHash = hash) }
         paramsError.value = null
         if (auth.value is TdApi.AuthorizationStateWaitTdlibParameters) sendParameters()
         else client?.send(TdApi.Close(), null)
+    }
+
+    /** Выходит из аккаунта (или просто закрывает, если вход не завершён) и стирает его данные с телефона. */
+    fun remove() {
+        removeOnClose = true
+        client?.send(if (auth.value is TdApi.AuthorizationStateReady) TdApi.LogOut() else TdApi.Close(), null)
     }
 
     suspend fun <T : TdApi.Object> send(function: TdApi.Function<T>): T = suspendCancellableCoroutine { cont ->
@@ -102,8 +123,9 @@ object Td {
     fun post(function: TdApi.Function<*>) { client?.send(function, null) }
 
     /** Скачивает маленький файл (обложку) целиком и возвращает путь. */
-    suspend fun downloadByRemoteId(remoteId: String): String? = runCatching {
-        val file = send(TdApi.GetRemoteFile(remoteId, null))
+    suspend fun downloadByRemoteId(remoteId: String): String? = runCatching { download(send(TdApi.GetRemoteFile(remoteId, null))) }.getOrNull()
+
+    suspend fun download(file: TdApi.File): String? = runCatching {
         if (file.local.isDownloadingCompleted) file.local.path
         else send(TdApi.DownloadFile(file.id, 5, 0, 0, true)).local.path
     }.getOrNull()?.ifEmpty { null }

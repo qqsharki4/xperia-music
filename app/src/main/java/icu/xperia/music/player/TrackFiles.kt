@@ -2,7 +2,8 @@ package icu.xperia.music.player
 
 import icu.xperia.music.data.Track
 import icu.xperia.music.tg.Chats
-import icu.xperia.music.tg.Td
+import icu.xperia.music.tg.Accounts
+import icu.xperia.music.tg.TdClient
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.ConcurrentHashMap
 
@@ -16,17 +17,19 @@ object TrackFiles {
         if (track.remoteId.isNotEmpty()) remoteIds[track.key] = track.remoteId
     }
 
-    suspend fun resolve(key: String): TdApi.File {
-        fileIds[key]?.let { id -> runCatching { return Td.send(TdApi.GetFile(id)) } }
-        val file = if (key.startsWith("m/")) {
-            val (chat, message) = key.removePrefix("m/").split('/').map { it.toLong() }
-            Chats.ensureLoaded(chat)
-            val content = Td.send(TdApi.GetMessage(chat, message)).content
+    suspend fun resolve(key: String): Pair<TdClient, TdApi.File> {
+        val parts = key.split('/', limit = 3)
+        val td = Accounts.clientOrNull(parts[1].toInt()) ?: error("Аккаунт с этим треком удалён")
+        fileIds[key]?.let { id -> runCatching { return td to td.send(TdApi.GetFile(id)) } }
+        val file = if (parts[0] == "m") {
+            val (chat, message) = parts[2].split('/').map { it.toLong() }
+            Chats.ensureLoaded(td, chat)
+            val content = td.send(TdApi.GetMessage(chat, message)).content
             (content as? TdApi.MessageAudio)?.audio?.audio ?: error("В сообщении больше нет трека")
         } else {
-            Td.send(TdApi.GetRemoteFile(remoteIds[key] ?: error("Трек из поиска устарел"), TdApi.FileTypeAudio()))
+            td.send(TdApi.GetRemoteFile(remoteIds[key] ?: error("Трек из поиска устарел"), TdApi.FileTypeAudio()))
         }
         fileIds[key] = file.id
-        return file
+        return td to file
     }
 }

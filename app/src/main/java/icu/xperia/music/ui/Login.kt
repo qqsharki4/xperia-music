@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -40,19 +41,21 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
-import icu.xperia.music.data.Prefs
-import icu.xperia.music.tg.Td
+import icu.xperia.music.tg.Accounts
 import icu.xperia.music.tg.human
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
 @Composable
 fun LoginScreen(state: TdApi.AuthorizationState) {
+    val td = LocalTd.current
+    val accounts by Accounts.list.collectAsState()
+    val account = accounts.find { it.id == td.accountId } ?: return
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var editKeys by remember { mutableStateOf(false) }
     var proxies by remember { mutableStateOf(false) }
-    val paramsError by Td.paramsError.collectAsState()
+    val paramsError by td.paramsError.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(state) { error = null; busy = false }
 
@@ -62,7 +65,7 @@ fun LoginScreen(state: TdApi.AuthorizationState) {
         error = null
         busy = true
         scope.launch {
-            try { Td.send(function) } catch (e: Exception) { error = e.human() } finally { busy = false }
+            try { td.send(function) } catch (e: Exception) { error = e.human() } finally { busy = false }
         }
     }
 
@@ -72,9 +75,9 @@ fun LoginScreen(state: TdApi.AuthorizationState) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("Xperia Music", style = MaterialTheme.typography.headlineLarge)
-        val needKeys = editKeys || (state is TdApi.AuthorizationStateWaitTdlibParameters && (!Prefs.hasApi || paramsError != null))
+        val needKeys = editKeys || (state is TdApi.AuthorizationStateWaitTdlibParameters && (!account.hasApi || paramsError != null))
         when {
-            needKeys -> ApiKeys(paramsError) { id, hash -> editKeys = false; Td.setApi(id, hash) }
+            needKeys -> ApiKeys(paramsError) { id, hash -> editKeys = false; td.setApi(id, hash) }
             state is TdApi.AuthorizationStateWaitTdlibParameters -> CircularProgressIndicator()
             state is TdApi.AuthorizationStateWaitPhoneNumber -> {
                 Field("Номер телефона", "С кодом страны, например +7…", KeyboardType.Phone, busy) {
@@ -133,17 +136,24 @@ fun LoginScreen(state: TdApi.AuthorizationState) {
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (state !is TdApi.AuthorizationStateWaitTdlibParameters) {
             ConnectionLine()
-            TextButton({ proxies = true }) { Text("Прокси") }
+            TextButton({ proxies = true }) { Text("Прокси этого аккаунта") }
+        }
+        // Второй и следующие аккаунты можно не добавлять и вернуться
+        accounts.firstOrNull { it.id != account.id && it.name.isNotEmpty() }?.let { other ->
+            TextButton({ Accounts.switchTo(other.id); td.remove() }) { Text("Не добавлять, вернуться в «${other.name}»") }
         }
     }
 }
 
 @Composable
-private fun Restart() = TextButton({ Td.post(TdApi.LogOut()) }) { Text("Начать заново") }
+private fun Restart() {
+    val td = LocalTd.current
+    TextButton({ td.post(TdApi.LogOut()) }) { Text("Начать заново") }
+}
 
 @Composable
 fun ConnectionLine(modifier: Modifier = Modifier) {
-    val c by Td.connection.collectAsState()
+    val c by LocalTd.current.connection.collectAsState()
     val text = when (c) {
         is TdApi.ConnectionStateWaitingForNetwork -> "Нет сети"
         is TdApi.ConnectionStateConnectingToProxy -> "Подключаюсь к прокси…"
@@ -157,12 +167,15 @@ fun ConnectionLine(modifier: Modifier = Modifier) {
 @Composable
 private fun ApiKeys(error: String?, onSave: (Int, String) -> Unit) {
     val context = LocalContext.current
-    var id by remember { mutableStateOf(Prefs.apiId.takeIf { it > 0 }?.toString().orEmpty()) }
-    var hash by remember { mutableStateOf(Prefs.apiHash) }
+    val current = LocalTd.current.accountId
+    val accounts by Accounts.list.collectAsState()
+    val own = accounts.find { it.id == current }
+    var id by remember { mutableStateOf(own?.apiId?.takeIf { it > 0 }?.toString().orEmpty()) }
+    var hash by remember { mutableStateOf(own?.apiHash.orEmpty()) }
     val okId = id.trim().toIntOrNull()?.takeIf { it > 1 }
     val okHash = hash.trim().lowercase().takeIf { it.matches(Regex("[0-9a-f]{32}")) }
     Text(
-        "Нужны твои ключи Telegram API. Получить их можно бесплатно на my.telegram.org: API development tools → создать приложение. " +
+        "Нужны ключи Telegram API, у каждого аккаунта они могут быть свои. Получить их можно бесплатно на my.telegram.org: API development tools → создать приложение. " +
             "Хранятся только на этом телефоне.",
         style = MaterialTheme.typography.bodyMedium,
     )
@@ -170,6 +183,9 @@ private fun ApiKeys(error: String?, onSave: (Int, String) -> Unit) {
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
     OutlinedTextField(hash, { hash = it }, Modifier.fillMaxWidth(), label = { Text("api_hash") }, singleLine = true,
         supportingText = { Text("32 символа: цифры и буквы a–f") })
+    accounts.filter { it.id != current && it.hasApi }.distinctBy { it.apiId }.forEach { other ->
+        AssistChip({ id = other.apiId.toString(); hash = other.apiHash }, { Text("Взять как у «${other.label}»") })
+    }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     Button({ onSave(okId!!, okHash!!) }, Modifier.fillMaxWidth(), enabled = okId != null && okHash != null) { Text("Продолжить") }
     TextButton({ context.openLink("https://my.telegram.org/apps") }) { Text("Получить ключи") }

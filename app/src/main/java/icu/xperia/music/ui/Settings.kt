@@ -11,13 +11,16 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import icu.xperia.music.BuildConfig
 import icu.xperia.music.data.Prefs
 import icu.xperia.music.player.Playback
-import icu.xperia.music.tg.Td
+import icu.xperia.music.tg.Accounts
 import icu.xperia.music.tg.human
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
@@ -44,31 +47,41 @@ import org.drinkless.tdlib.TdApi
 fun SettingsScreen() {
     var screen by remember { mutableStateOf("") }
     when (screen) {
-        "chat" -> return ChatPicker({ screen = "" }) { screen = "" }
+        "chat" -> return ChatPicker(first = false) { screen = "" }
         "plugins" -> return PluginsScreen { screen = "" }
         "proxy" -> return ProxyScreen { screen = "" }
     }
-    val chat by Prefs.chatTitle.collectAsState()
+    val td = LocalTd.current
+    val account by Accounts.active.collectAsState()
+    val accounts by Accounts.list.collectAsState()
     val bot by Prefs.botName.collectAsState()
     val toast = LocalToast.current
     val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf("") }
     var cacheVersion by remember { mutableIntStateOf(0) }
     var cache by remember { mutableStateOf("считаю…") }
-    var me by remember { mutableStateOf("") }
     LaunchedEffect(cacheVersion) {
-        runCatching { cache = "Занято ${Td.send(TdApi.GetStorageStatisticsFast()).filesSize / 1_000_000} МБ. Это скачанные треки, они играют без сети" }
-        runCatching { Td.send(TdApi.GetMe()).let { me = "${it.firstName} ${it.lastName}".trim() } }
+        runCatching { cache = "Занято ${td.send(TdApi.GetStorageStatisticsFast()).filesSize / 1_000_000} МБ. Это скачанные треки, они играют без сети" }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Text("Настройки", Modifier.padding(16.dp), style = MaterialTheme.typography.headlineMedium)
-        Row("Где моя музыка", chat, Icons.Rounded.LibraryMusic) { screen = "chat" }
+        accounts.forEach { a ->
+            ListItem(
+                headlineContent = { Text(a.label) },
+                supportingContent = { Text("api_id ${if (a.hasApi) a.apiId else "не указан"} · чатов с музыкой: ${a.chats.size}") },
+                leadingContent = { RadioButton(a.id == account.id, null) },
+                modifier = Modifier.clickable { Accounts.switchTo(a.id) },
+            )
+        }
+        Row("Добавить аккаунт", "Со своими ключами API, прокси и чатами", Icons.Rounded.PersonAdd) { Accounts.add() }
+        HorizontalDivider()
+        Row("Где моя музыка", account.chats.joinToString { it.title }, Icons.Rounded.LibraryMusic) { screen = "chat" }
         Row("Бот для поиска", "@$bot", Icons.Rounded.SmartToy) { dialog = "bot" }
-        Row("Прокси", "MTProto, SOCKS5, HTTP", Icons.Rounded.VpnKey) { screen = "proxy" }
+        Row("Прокси", "Только для «${account.label}»", Icons.Rounded.VpnKey) { screen = "proxy" }
         Row("Плагины", "Скробблеры и всё, что напишут на Python", Icons.Rounded.Extension) { screen = "plugins" }
         Row("Очистить скачанное", cache, Icons.Rounded.CleaningServices) { dialog = "cache" }
-        Row("Выйти из аккаунта", me, Icons.AutoMirrored.Rounded.Logout) { dialog = "logout" }
+        Row("Выйти из аккаунта", account.label, Icons.AutoMirrored.Rounded.Logout) { dialog = "logout" }
         Text("Версия ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.padding(16.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -87,7 +100,7 @@ fun SettingsScreen() {
             Playback.stop()
             scope.launch {
                 try {
-                    Td.send(TdApi.OptimizeStorage(0, 0, 0, 0, null, null, null, false, 0))
+                    td.send(TdApi.OptimizeStorage(0, 0, 0, 0, null, null, null, false, 0))
                     toast("Очищено")
                 } catch (e: Exception) { toast(e.human()) }
                 cacheVersion++
@@ -95,8 +108,7 @@ fun SettingsScreen() {
         }
         "logout" -> Confirm("Выйти из аккаунта?", "Сессия и скачанные файлы удалятся с телефона. Статистика останется.", "Выйти", { dialog = "" }) {
             Playback.stop()
-            Prefs.setChat(0, "")
-            Td.post(TdApi.LogOut())
+            td.remove()
         }
     }
 }

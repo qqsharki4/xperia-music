@@ -41,7 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import icu.xperia.music.data.Track
-import icu.xperia.music.tg.Td
+import icu.xperia.music.tg.Accounts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -77,7 +77,7 @@ fun Cover(track: Track, shape: Shape, modifier: Modifier = Modifier, artwork: By
             covers[track.uniqueId]?.let { value = it; return@withContext }
             value = track.mini.takeIf { it.isNotEmpty() }?.let { decode(Base64.decode(it, Base64.NO_WRAP)) }
             if (track.thumbRemoteId.isNotEmpty()) {
-                val loaded = Td.downloadByRemoteId(track.thumbRemoteId)?.let { BitmapFactory.decodeFile(it)?.asImageBitmap() }
+                val loaded = Accounts.clientOrNull(track.account)?.downloadByRemoteId(track.thumbRemoteId)?.let { BitmapFactory.decodeFile(it)?.asImageBitmap() }
                 if (loaded != null) { covers.put(track.uniqueId, loaded); value = loaded }
             }
         }

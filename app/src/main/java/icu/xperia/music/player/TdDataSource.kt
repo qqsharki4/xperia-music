@@ -9,7 +9,7 @@ import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
-import icu.xperia.music.tg.Td
+import icu.xperia.music.tg.TdClient
 import kotlinx.coroutines.runBlocking
 import org.drinkless.tdlib.TdApi
 import java.io.IOException
@@ -22,6 +22,7 @@ class TdDataSource : BaseDataSource(true) {
     class Factory : DataSource.Factory { override fun createDataSource() = TdDataSource() }
 
     private var uri: Uri? = null
+    private lateinit var td: TdClient
     private var fileId = 0
     private var raf: RandomAccessFile? = null
     private var position = 0L
@@ -32,9 +33,10 @@ class TdDataSource : BaseDataSource(true) {
     override fun open(dataSpec: DataSpec): Long {
         uri = dataSpec.uri
         transferInitializing(dataSpec)
-        val file = blocking { TrackFiles.resolve(dataSpec.uri.toString().removePrefix("tdmusic://")) }
+        val (client, file) = blocking { TrackFiles.resolve(dataSpec.uri.toString().removePrefix("tdmusic://")) }
+        td = client
         fileId = file.id
-        Td.files[fileId] = file
+        td.files[fileId] = file
         val size = if (file.size > 0) file.size else file.expectedSize
         position = dataSpec.position
         readableUntil = position
@@ -65,14 +67,14 @@ class TdDataSource : BaseDataSource(true) {
         return n
     }
 
-    private fun requestDownload() = Td.post(TdApi.DownloadFile(fileId, 32, position, 0, false))
+    private fun requestDownload() = td.post(TdApi.DownloadFile(fileId, 32, position, 0, false))
 
     /** Ждёт, пока с текущей позиции появятся байты. false, если файл закончился. */
     private fun waitForData(): Boolean {
         val deadline = SystemClock.elapsedRealtime() + 60_000
         var nextKick = SystemClock.elapsedRealtime() + 5_000
         while (true) {
-            val f = Td.files[fileId] ?: blocking { Td.send(TdApi.GetFile(fileId)) }.also { Td.files[fileId] = it }
+            val f = td.files[fileId] ?: blocking { td.send(TdApi.GetFile(fileId)) }.also { td.files[fileId] = it }
             val local = f.local
             if (local.isDownloadingCompleted) {
                 openFile(local.path)
@@ -82,7 +84,7 @@ class TdDataSource : BaseDataSource(true) {
             val start = local.downloadOffset
             val end = start + local.downloadedPrefixSize
             val available = if (position in start until end) end - position
-            else blocking { Td.send(TdApi.GetFileDownloadedPrefixSize(fileId, position)) }.size
+            else blocking { td.send(TdApi.GetFileDownloadedPrefixSize(fileId, position)) }.size
             if (available > 0 && local.path.isNotEmpty() && runCatching { openFile(local.path) }.isSuccess) {
                 readableUntil = position + available
                 return true
@@ -94,7 +96,7 @@ class TdDataSource : BaseDataSource(true) {
                 nextKick = now + 5_000
             }
             try {
-                synchronized(Td.fileLock) { Td.fileLock.wait(300) }
+                synchronized(td.fileLock) { td.fileLock.wait(300) }
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
                 throw InterruptedIOException()

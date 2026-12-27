@@ -1,13 +1,18 @@
 package icu.xperia.music.tg
 
 import icu.xperia.music.App
-import icu.xperia.music.data.Prefs
 import icu.xperia.music.data.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -15,109 +20,142 @@ import org.drinkless.tdlib.TdApi
 import org.json.JSONArray
 import java.io.File
 
-/** Треки из выбранного чата. Список кэшируется на диске, чтобы открываться сразу и без сети. */
+/** Треки из музыкальных чатов активного аккаунта. Кэш на диске позволяет открываться сразу и без сети. */
+@OptIn(ExperimentalCoroutinesApi::class)
 object Library {
+    private data class Scope(val account: Int, val chats: List<Long>, val ready: Boolean)
+
+    /** Ключ карты: ID чата. */
+    private val byChat = MutableStateFlow<Map<Long, List<Track>>>(emptyMap())
     val tracks = MutableStateFlow<List<Track>>(emptyList())
     val loading = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
 
+    @Volatile private var scope = Scope(-1, emptyList(), false)
     private var job: Job? = null
+    private val disk = Dispatchers.IO.limitedParallelism(1)
 
     fun init() {
+        App.scope.launch { byChat.collect { m -> tracks.value = m.values.flatten().sortedByDescending { it.date } } }
         App.scope.launch {
-            combine(Prefs.chatId, Td.auth) { id, state -> id to (state is TdApi.AuthorizationStateReady) }
-                .distinctUntilChanged()
-                .collect { (id, ready) ->
-                    if (id == 0L) tracks.value = emptyList()
-                    else {
-                        if (tracks.value.firstOrNull()?.chatId != id) tracks.value = readCache(id)
-                        if (ready) refresh()
-                    }
+            Accounts.active.map { it.id }.distinctUntilChanged().flatMapLatest { id ->
+                combine(Accounts.active, Accounts.client(id).auth) { a, state ->
+                    Scope(id, a.chats.map { it.id }, state is TdApi.AuthorizationStateReady)
                 }
+            }.distinctUntilChanged().collect(::onScope)
         }
-        App.scope.launch { Td.messages.collect(::onUpdate) }
+        App.scope.launch {
+            Accounts.active.map { it.id }.distinctUntilChanged().flatMapLatest { Accounts.client(it).messages }.collect(::onUpdate)
+        }
+    }
+
+    private suspend fun onScope(next: Scope) {
+        val previous = scope
+        job?.cancel()
+        scope = next
+        val old = if (previous.account == next.account) byChat.value else emptyMap()
+        byChat.value = next.chats.associateWith { old[it] ?: readCache(next.account, it) }
+        if (next.ready) refresh() else loading.value = false
     }
 
     fun refresh() {
-        val chatId = Prefs.chatId.value
-        if (chatId == 0L) return
+        val s = scope
+        if (s.chats.isEmpty() || !s.ready) return
         job?.cancel()
         job = App.scope.launch {
             loading.value = true
             error.value = null
-            try {
-                Chats.ensureLoaded(chatId)
-                val showProgress = tracks.value.isEmpty()
-                val all = LinkedHashMap<Long, Track>()
-                var from = 0L
-                while (true) {
-                    val page = Td.send(TdApi.SearchChatMessages(chatId, null, "", null, from, 0, 100, TdApi.SearchMessagesFilterAudio()))
-                    page.messages.forEach { m -> m.toTrack()?.let { all[m.id] = it } }
-                    if (showProgress) tracks.value = all.values.toList()
-                    if (page.nextFromMessageId == 0L || page.nextFromMessageId == from) break
-                    from = page.nextFromMessageId
-                }
-                tracks.value = all.values.toList()
-                writeCache(chatId)
-            } catch (e: TdException) {
-                error.value = e.human()
-            } finally {
-                loading.value = false
+            // Чаты грузим независимо: недоступный не должен мешать остальным
+            val failed = coroutineScope {
+                s.chats.map { id ->
+                    async {
+                        try { load(s.account, id); null } catch (e: TdException) {
+                            val title = Accounts.get(s.account)?.chats?.find { it.id == id }?.title ?: id.toString()
+                            "$title: ${e.human()}"
+                        }
+                    }
+                }.awaitAll().filterNotNull()
             }
+            error.value = failed.joinToString("\n").ifEmpty { null }
+            loading.value = false
         }
     }
 
-    private fun TdApi.Message.toTrack(): Track? =
-        (content as? TdApi.MessageAudio)?.let { Track.from(it.audio, chatId, id) }
+    private suspend fun load(account: Int, chatId: Long) {
+        val td = Accounts.client(account)
+        Chats.ensureLoaded(td, chatId)
+        val showProgress = byChat.value[chatId].isNullOrEmpty()
+        val all = LinkedHashMap<Long, Track>()
+        var from = 0L
+        while (true) {
+            val page = td.send(TdApi.SearchChatMessages(chatId, null, "", null, from, 0, 100, TdApi.SearchMessagesFilterAudio()))
+            page.messages.forEach { m -> m.toTrack(account)?.let { all[m.id] = it } }
+            if (showProgress) set(account, chatId, all.values.toList())
+            if (page.nextFromMessageId == 0L || page.nextFromMessageId == from) break
+            from = page.nextFromMessageId
+        }
+        set(account, chatId, all.values.toList())
+        writeCache(account, chatId)
+    }
+
+    private fun set(account: Int, chatId: Long, list: List<Track>) {
+        if (scope.account == account) byChat.update { if (chatId in it) it + (chatId to list) else it }
+    }
+
+    private fun TdApi.Message.toTrack(account: Int): Track? =
+        (content as? TdApi.MessageAudio)?.let { Track.from(account, it.audio, chatId, id, date) }
 
     private fun onUpdate(u: TdApi.Update) {
-        val chatId = Prefs.chatId.value
+        val account = scope.account
         when (u) {
-            is TdApi.UpdateNewMessage -> if (u.message.chatId == chatId && u.message.sendingState == null) put(u.message.toTrack())
-            is TdApi.UpdateMessageSendSucceeded -> if (u.message.chatId == chatId) put(u.message.toTrack())
-            is TdApi.UpdateMessageContent -> if (u.chatId == chatId) {
+            is TdApi.UpdateNewMessage -> if (u.message.sendingState == null) put(u.message.toTrack(account))
+            is TdApi.UpdateMessageSendSucceeded -> put(u.message.toTrack(account))
+            is TdApi.UpdateMessageContent -> (u.newContent as? TdApi.MessageAudio)?.let {
                 // Часть ботов сначала шлёт заглушку, а потом подменяет её настоящим треком
-                (u.newContent as? TdApi.MessageAudio)?.let { put(Track.from(it.audio, u.chatId, u.messageId)) }
+                val now = (System.currentTimeMillis() / 1000).toInt()
+                val date = byChat.value[u.chatId]?.find { t -> t.messageId == u.messageId }?.date ?: now
+                put(Track.from(account, it.audio, u.chatId, u.messageId, date))
             }
-            is TdApi.UpdateDeleteMessages -> if (u.chatId == chatId && u.isPermanent && !u.fromCache) {
+            is TdApi.UpdateDeleteMessages -> if (u.isPermanent && !u.fromCache) {
+                val list = byChat.value[u.chatId] ?: return
                 val ids = u.messageIds.toSet()
-                if (tracks.value.any { it.messageId in ids }) {
-                    tracks.update { list -> list.filterNot { it.messageId in ids } }
-                    App.scope.launch { writeCache(chatId) }
+                if (list.any { it.messageId in ids }) {
+                    set(account, u.chatId, list.filterNot { it.messageId in ids })
+                    App.scope.launch { writeCache(account, u.chatId) }
                 }
             }
         }
     }
 
     private fun put(track: Track?) {
-        track ?: return
-        tracks.update { list ->
-            val i = list.indexOfFirst { it.messageId == track.messageId }
-            if (i >= 0) list.toMutableList().also { it[i] = track }
-            else (list + track).sortedByDescending { it.messageId }
-        }
-        App.scope.launch { writeCache(track.chatId) }
+        val list = byChat.value[track?.chatId ?: return] ?: return
+        val i = list.indexOfFirst { it.messageId == track.messageId }
+        set(track.account, track.chatId, if (i >= 0) list.toMutableList().also { it[i] = track } else listOf(track) + list)
+        App.scope.launch { writeCache(track.account, track.chatId) }
     }
 
-    fun delete(track: Track) = Td.post(TdApi.DeleteMessages(track.chatId, longArrayOf(track.messageId), true))
+    fun delete(track: Track) {
+        Accounts.clientOrNull(track.account)?.post(TdApi.DeleteMessages(track.chatId, longArrayOf(track.messageId), true))
+    }
 
-    private fun cacheFile(chatId: Long) = File(App.instance.filesDir, "library_$chatId.json")
+    private fun cacheFile(account: Int, chatId: Long) = File(App.instance.filesDir, "library_${account}_$chatId.json")
 
-    private suspend fun readCache(chatId: Long): List<Track> = withContext(Dispatchers.IO) {
+    private suspend fun readCache(account: Int, chatId: Long): List<Track> = withContext(disk) {
         runCatching {
-            val a = JSONArray(cacheFile(chatId).readText())
+            val a = JSONArray(cacheFile(account, chatId).readText())
             List(a.length()) { Track.fromJson(a.getJSONObject(it)) }
         }.getOrDefault(emptyList())
     }
 
-    private suspend fun writeCache(chatId: Long) = withContext(Dispatchers.IO) {
-        val snapshot = tracks.value
-        synchronized(this@Library) {
-            runCatching {
-                val tmp = File(App.instance.filesDir, "library.tmp")
-                tmp.writeText(JSONArray().apply { snapshot.forEach { put(it.toJson()) } }.toString())
-                tmp.renameTo(cacheFile(chatId))
-            }
+    private suspend fun writeCache(account: Int, chatId: Long) = withContext(disk) {
+        val list = byChat.value[chatId]
+        if (scope.account != account || list == null) return@withContext
+        runCatching {
+            val json = JSONArray()
+            list.forEach { json.put(it.toJson()) }
+            val tmp = File(App.instance.filesDir, "library.tmp")
+            tmp.writeText(json.toString())
+            tmp.renameTo(cacheFile(account, chatId))
         }
         Unit
     }
