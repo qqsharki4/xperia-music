@@ -7,16 +7,21 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OwnedTest {
-    private fun track(id: String, title: String, artist: String, sec: Int) = Track(0, 1, 1, title, artist, sec, "", id, "", "", 0, 0)
-    private val mine = track("a", "Порезы на руках", "Фортуна 812", 150)
-    private val owned = Owned(listOf(mine, track("b", "Ещё раз", "Кто-то, Другой", 200)))
+    private fun track(id: String, title: String, artist: String, sec: Int, size: Long) = Track(0, 1, 1, title, artist, sec, "", id, "", "", size, 0)
+    private val mine = track("a", "Занозы", "Мистер Модератор, Сода Лав", 150, 5_000_000)
+    private val owned = Owned(listOf(mine))
 
-    @Test fun sameFile() = assertEquals(mine, owned.find(track("a", "Другая подпись", "Кто угодно", 10)))
-    @Test fun otherFileSameSong() = assertEquals(mine, owned.find(track("z", "порезы на руках", "ФОРТУНА 812", 151)))
-    @Test fun oneOfArtists() = assertEquals("b", owned.find(track("z", "Еще раз", "Другой", 0))?.uniqueId)
-    @Test fun noDuration() = assertEquals(mine, owned.find("Порезы на руках", "Фортуна 812 · 2:30"))
-    @Test fun otherLength() = assertNull(owned.find(track("z", "Порезы на руках", "Фортуна 812", 190)))
-    @Test fun remix() = assertNull(owned.find(track("z", "Порезы на руках (Remix)", "Фортуна 812", 150)))
-    @Test fun otherArtist() = assertNull(owned.find(track("z", "Порезы на руках", "Кавер", 150)))
-    @Test fun emptyNames() = assertNull(owned.find("...", "", 0))
+    @Test fun sameFile() = assertEquals(mine, owned.find(track("a", "Другая подпись", "Кто угодно", 10, 1)))
+    @Test fun sameFileUploadedAgain() = assertEquals(mine, owned.find(track("z", "занозы", "МИСТЕР МОДЕРАТОР, СОДА ЛАВ", 150, 5_000_000)))
+    @Test fun versionWithoutGuest() = assertNull(owned.find(track("z", "Занозы", "Мистер Модератор", 150, 5_000_000)))
+    @Test fun otherFileSameNames() = assertNull(owned.find(track("z", "Занозы", "Мистер Модератор, Сода Лав", 150, 4_900_000)))
+    @Test fun linkInsteadOfFile() {
+        assertEquals(mine, owned.find(track("z", "Занозы", "Мистер Модератор, Сода Лав", 151, 0)))
+        assertNull(owned.find(track("z", "Занозы", "Мистер Модератор, Сода Лав", 170, 0)))
+    }
+    @Test fun onlyNames() {
+        assertEquals(mine, owned.find("Занозы", "Мистер Модератор, Сода Лав"))
+        assertNull(owned.find("Занозы", "Мистер Модератор"))
+        assertNull(owned.find("...", ""))
+    }
 }

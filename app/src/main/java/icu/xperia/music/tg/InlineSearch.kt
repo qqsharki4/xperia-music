@@ -32,7 +32,7 @@ object InlineSearch {
         if (!fresh) return seen[key(t)]
         if (t.account != Accounts.current.id) return null
         val items = search("${t.artist} ${t.title}").items
-        return items.find { it.track?.uniqueId == t.uniqueId } ?: Owned(listOf(t)).let { one -> items.find { one.find(it.title, it.subtitle, it.track?.durationSec ?: 0) != null } }
+        return items.find { it.track?.uniqueId == t.uniqueId } ?: Owned(listOf(t)).let { one -> items.find { f -> (f.track?.let { one.find(it) } ?: if (f.track == null) one.find(f.title, f.subtitle) else null) != null } }
     }
 
     private suspend fun botId(td: TdClient): Long {
