@@ -52,6 +52,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -127,7 +129,10 @@ private fun CollectionScreen(
     extra: @Composable (Int, Track, () -> Unit) -> Unit = { _, _, _ -> },
 ) {
     val c = MaterialTheme.colorScheme
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = LocalBottom.current + 24.dp)) {
+    var filter by rememberSaveable { mutableStateOf("") }
+    val words = filter.trim()
+    val shown = remember(tracks, words) { tracks.withIndex().filter { (_, t) -> words.isEmpty() || t.title.contains(words, true) || t.artist.contains(words, true) } }
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding().imePadding(), contentPadding = PaddingValues(bottom = LocalBottom.current + 24.dp)) {
         item {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -147,7 +152,9 @@ private fun CollectionScreen(
         }
         item { before() }
         if (tracks.isEmpty()) item { empty() }
-        itemsIndexed(tracks) { i, t -> TrackRow(t, i, tracks.size, { Playback.tap(tracks, i) }) { close -> TrackMenu(t, close) { extra(i, t, close) } } }
+        if (tracks.size > 6) item(key = "search") { SearchField(filter, "Найти здесь", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) { filter = it } }
+        if (tracks.isNotEmpty() && shown.isEmpty()) item { Text("Ничего не нашлось", Modifier.padding(20.dp), color = c.onSurfaceVariant) }
+        itemsIndexed(shown) { row, (i, t) -> TrackRow(t, row, shown.size, { Playback.tap(tracks, i) }) { close -> TrackMenu(t, close) { extra(i, t, close) } } }
     }
 }
 

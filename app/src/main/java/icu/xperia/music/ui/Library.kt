@@ -156,8 +156,9 @@ fun LibraryScreen() {
                 Message("Здесь пока пусто", "Найди музыку во вкладке «Поиск» и нажми «+», она появится тут", Modifier.fillParentMaxHeight(0.5f))
             }
             if (all.isNotEmpty() && shown.isEmpty()) item { Text("Ничего не нашлось", Modifier.padding(20.dp), color = c.onSurfaceVariant) }
+            // Поиск только помогает найти: играет весь список с этого места
             itemsIndexed(shown, key = { _, t -> "l" + t.key }) { i, t ->
-                TrackRow(t, i, shown.size, { Playback.tap(shown, i) }) { close ->
+                TrackRow(t, i, shown.size, { Playback.tap(all, all.indexOf(t)) }) { close ->
                     TrackMenu(t, close) { Item("Удалить из чата", Icons.Rounded.Delete, danger = true) { deleting = t; close() } }
                 }
             }

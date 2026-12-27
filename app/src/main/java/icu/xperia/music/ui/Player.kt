@@ -131,6 +131,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import icu.xperia.music.tg.Library
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.util.lerp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -632,16 +634,25 @@ private fun Times(clock: PlayClock, c: PlayerColors, modifier: Modifier) {
 @Composable
 private fun Queue(state: PlayerState, c: PlayerColors) = Column(Modifier.fillMaxSize()) {
     var query by remember { mutableStateOf("") }
-    val rows = remember(state.queue, query) {
-        val q = query.trim()
-        state.queue.withIndex().filter { (_, t) -> q.isEmpty() || t.title.contains(q, true) || t.artist.contains(q, true) }
+    val words = query.trim()
+    val library by Library.tracks.collectAsState()
+    // Ищем во всём плейлисте, а не только в том, что осталось в очереди. Одиночный трек ищет по всей музыке
+    val source = remember(state.source, library) { if (state.source.size > 1) state.source else library.distinctBy { it.uniqueId } }
+    val rows = remember(state.queue, source, words) {
+        if (words.isEmpty()) state.queue.withIndex().toList()
+        else {
+            val places = HashMap<String, Int>()
+            state.queue.forEachIndexed { i, t -> places.putIfAbsent(t.key, i) }
+            (source + state.queue).distinctBy { it.key }.filter { it.title.contains(words, true) || it.artist.contains(words, true) }.map { IndexedValue(places[it.key] ?: -1, it) }
+        }
     }
+    val focus = LocalFocusManager.current
     Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         val look = rememberVectorPainter(Icons.Rounded.Search)
         Row(Modifier.weight(1f).height(40.dp).drawBehind { drawRoundRect(c.container, cornerRadius = CornerRadius(size.height / 2)) }, verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).drawBehind { icon(look, 20.dp.toPx(), c.second) })
             Box(Modifier.weight(1f), Alignment.CenterStart) {
-                if (query.isEmpty()) Line("Поиск в очереди", plain(15, 400)) { c.second }
+                if (query.isEmpty()) Line("Поиск по плейлисту", plain(15, 400)) { c.second }
                 BasicTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, textStyle = plain(15, 400).copy(color = c.to.text),
                     cursorBrush = SolidColor(c.to.accent), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search))
             }
@@ -650,21 +661,31 @@ private fun Queue(state: PlayerState, c: PlayerColors) = Column(Modifier.fillMax
         Key(Glyphs.order, "Обратный порядок", c, corner = 8.dp) { Playback.reverse() }
     }
     val list = rememberLazyListState((state.index - 2).coerceAtLeast(0))
+    var found by remember { mutableStateOf(false) }
+    LaunchedEffect(found, state.index) { if (found) { list.scrollToItem((state.index - 2).coerceAtLeast(0)); delay(500); found = false } }
     if (rows.isEmpty()) Line("Ничего не нашлось", plain(14, 400, TextAlign.Center), Modifier.fillMaxWidth().padding(top = 22.dp)) { c.second }
     LazyColumn(Modifier.padding(top = 8.dp).fillMaxSize().fadeEdges(16.dp, { if (list.canScrollBackward) 1f else 0f }, { if (list.canScrollForward) 1f else 0f }), list) {
-        items(rows, { (i, t) -> "$i ${t.key}" }) { (i, t) -> QueueRow(state, i, t, c) }
+        items(rows, { (i, t) -> "$i ${t.key}" }) { (i, t) ->
+            QueueRow(state, i, t, c, if (words.isEmpty()) null else { ->
+                // Нашли и включили: дальше снова видна вся очередь с этого места
+                Playback.jump(t, source)
+                query = ""
+                focus.clearFocus()
+                found = true
+            })
+        }
     }
 }
 
 @Composable
-private fun QueueRow(state: PlayerState, i: Int, t: Track, c: PlayerColors) {
+private fun QueueRow(state: PlayerState, i: Int, t: Track, c: PlayerColors, pick: (() -> Unit)? = null) {
     val on = i == state.index
     val shape = glide(if (on) 1f else 0f, quick(), "current")
     var menu by remember { mutableStateOf(false) }
     val glyph = rememberVectorPainter(if (on && state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow)
     Row(
         Modifier.fillMaxWidth().height(56.dp).combinedClickable(remember { MutableInteractionSource() }, ripple(), onLongClick = { menu = true }) {
-            if (on) Playback.toggle() else { Playback.player.seekToDefaultPosition(i); Playback.resume() }
+            if (pick != null) pick() else if (on) Playback.toggle() else { Playback.player.seekToDefaultPosition(i); Playback.resume() }
         }.padding(start = 20.dp, end = 12.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
@@ -686,7 +707,7 @@ private fun QueueRow(state: PlayerState, i: Int, t: Track, c: PlayerColors) {
         Box {
             Key(Glyphs.more, "Действия", c, tint = { it.second }) { menu = true }
             Menu(menu, { menu = false }) {
-                TrackMenu(t, { menu = false }) { if (!on) Item("Убрать из очереди", Icons.Rounded.PlaylistRemove, danger = true) { menu = false; if (i < Playback.player.mediaItemCount) Playback.player.removeMediaItem(i) } }
+                TrackMenu(t, { menu = false }) { if (!on && i >= 0) Item("Убрать из очереди", Icons.Rounded.PlaylistRemove, danger = true) { menu = false; if (i < Playback.player.mediaItemCount) Playback.player.removeMediaItem(i) } }
             }
         }
     }

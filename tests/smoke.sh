@@ -126,6 +126,9 @@ grep -q 'text="neon"' out/typing.xml || fail "поле поиска потеря
 sleep 3; [ "$(playing)" = state=PLAYING ] || fail "трек из списка не включился"
 tap 'Neon Rain' typing2; sleep 2; [ "$(playing)" = state=PAUSED ] || fail "повторное нажатие не поставило паузу"
 tap 'Neon Rain' typing3; sleep 2; [ "$(playing)" = state=PLAYING ] || fail "третье нажатие не продолжило"
+# Нашли трек поиском, а играет весь список: «дальше» включает другой трек, а не тот же самый
+adb shell input keyevent KEYCODE_MEDIA_NEXT; sleep 2
+now=$(adb shell dumpsys media_session | grep -A40 "package=$P" | grep -m1 -oP 'description=\K[^,]+'); [ -n "$now" ] && [ "$now" != "Neon Rain" ] || fail "после поиска в очереди один трек: $now"
 # Свернули и вернулись: клавиатура сама не вылезает
 adb shell input keyevent HOME; sleep 2; adb shell am start -n $P/.MainActivity >/dev/null; sleep 3
 adb exec-out screencap -p > out/return.png
@@ -183,6 +186,11 @@ adb shell input motionevent UP 540 1000; sleep 2; adb exec-out screencap -p > ou
 adb shell pidof $P >/dev/null || fail "процесс умер"; adb shell "test -e $D/files/crash.txt" && fail "crash.txt"
 
 if [ $PART != screens ]; then
+# Поиск в большом плеере: найденный трек включается, а очередь остаётся целой
+adb shell input tap 300 1630; sleep 3; adb shell input tap 400 300; sleep 2; adb shell input text tidal; sleep 2; adb exec-out screencap -p > out/find_typed.png
+tap Tidal find; sleep 3; adb exec-out screencap -p > out/find_done.png
+[ "$(title)" = Tidal ] || fail "найденный в плеере трек не включился: $(title)"
+adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'Трек 12 из 12' || fail "после поиска в плеере очередь обрезалась"
 # Длина не указана ни в Telegram, ни в файле (tests/nolength.m4a, 40 секунд): её надо измерить, показать и запомнить
 python3 -c "
 import json

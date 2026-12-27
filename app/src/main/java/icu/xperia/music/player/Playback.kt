@@ -31,6 +31,8 @@ data class PlayerState(
     val track: Track? = null,
     val index: Int = 0,
     val queue: List<Track> = emptyList(),
+    /** Плейлист, альбом или чат, из которого включили музыку. */
+    val source: List<Track> = emptyList(),
     val playing: Boolean = false,
     val buffering: Boolean = false,
     val shuffle: Boolean = false,
@@ -183,6 +185,7 @@ object Playback {
 
     fun play(queue: List<Track>, index: Int) {
         startService()
+        state.update { it.copy(source = queue) }
         player.setMediaItems(queue.map(::item), index, 0)
         player.prepare()
         resume()
@@ -192,6 +195,16 @@ object Playback {
     fun tap(queue: List<Track>, index: Int) {
         val current = player.currentMediaItem?.track
         if (current != null && current.key == queue.getOrNull(index)?.key && player.playbackState != Player.STATE_ENDED) toggle() else play(queue, index)
+    }
+
+    /** Трек, найденный поиском в плеере. Если его уже нет в очереди, плейлист включается заново с этого места. */
+    fun jump(t: Track, list: List<Track>) {
+        val at = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).track?.key == t.key }
+        when {
+            at == null -> play(list, list.indexOfFirst { it.key == t.key }.coerceAtLeast(0))
+            at == player.currentMediaItemIndex -> resume()
+            else -> { player.seekToDefaultPosition(at); resume() }
+        }
     }
 
     fun shuffleAll(queue: List<Track>) {
