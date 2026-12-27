@@ -215,7 +215,7 @@ object Library {
                 }
             } finally {
                 if (gone.isNotEmpty()) {
-                    byChat.value[chatId]?.let { list -> set(account, chatId, list.filterNot { it.messageId in gone }) }
+                    byChat.update { m -> m[chatId]?.let { list -> m + (chatId to list.filterNot { it.account == account && it.messageId in gone }) } ?: m }
                     if (!Demo.on) App.scope.launch { writeCache(account, chatId) }
                 }
             }
