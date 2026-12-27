@@ -25,6 +25,7 @@ object TagReader {
         var i = 10
         if (version >= 3 && u(b, 5) and 0x40 != 0 && b.size > 14) i += if (version == 4) synchsafe(b, 10) else int32(b, 10) + 4
         var album = ""; var artist = ""; var number = 0
+        if (i !in 0..MAX) return null
         while (i + header <= end && b[i].toInt() != 0) {
             val id = String(b, i, idLength, Charsets.ISO_8859_1)
             val size = when (version) {
@@ -32,7 +33,8 @@ object TagReader {
                 3 -> int32(b, i + 4)
                 else -> synchsafe(b, i + 4)
             }
-            if (size <= 0) break
+            // В битом файле размер может быть любым, даже отрицательным
+            if (size !in 1..MAX) break
             val from = i + header
             if (id in TEXT && from + size <= end) {
                 val text = text(b, from, size)
@@ -42,12 +44,12 @@ object TagReader {
                     else -> number = text.substringBefore('/').trim().toIntOrNull() ?: 0
                 }
             }
-            if (size > b.size) break
             i = from + size
         }
         return if (album.isBlank()) null else Tag(album, artist, number)
     }
 
+    private const val MAX = 1 shl 28
     private val TEXT = setOf("TALB", "TAL", "TPE2", "TP2", "TRCK", "TRK")
 
     private fun text(b: ByteArray, from: Int, size: Int): String {
