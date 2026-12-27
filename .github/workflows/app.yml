@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths-ignore: ['**.md', .github/workflows/tdlib.yml]
 concurrency: { group: apk, cancel-in-progress: true }
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 env:
   TD_TAG: tdlib-1.8.73
 jobs:
