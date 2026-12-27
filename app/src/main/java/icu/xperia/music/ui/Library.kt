@@ -185,10 +185,10 @@ private fun LazyListScope.albums(albums: List<Album>, all: List<Track>, tags: Ma
                 Tile(Icons.Rounded.Close, "Остановить", Modifier) { Shelf.stopScan() }
             } else {
                 Text("Название альбома лежит внутри файла", style = MaterialTheme.typography.titleMedium, color = c.onSecondaryContainer)
-                Text("Не проверено: ${plural(unknown, "трек", "трека", "треков")}. Скачаю начало каждого, это от ${(unknown * Shelf.HEAD / 1_000_000).coerceAtLeast(1)} МБ. Что уже играло, добавляется само",
+                Text("Не проверено: ${plural(unknown, "трек", "трека", "треков")}. По Wi-Fi альбомы собираются сами. Через мобильный интернет можно начать кнопкой, уйдёт от ${(unknown * Shelf.HEAD / 1_000_000).coerceAtLeast(1)} МБ",
                     style = MaterialTheme.typography.bodyMedium, color = c.onSecondaryContainer.copy(alpha = 0.8f))
                 error?.let { Text("Часть файлов не прочиталась: $it", style = MaterialTheme.typography.bodySmall, color = c.error) }
-                Tile(Icons.Rounded.Search, "Найти альбомы", Modifier, strong = true) { Shelf.startScan(all) }
+                Tile(Icons.Rounded.Search, "Найти сейчас", Modifier, strong = true) { Shelf.startScan(all) }
             }
         }
     } else item { Spacer(Modifier.height(12.dp)) }

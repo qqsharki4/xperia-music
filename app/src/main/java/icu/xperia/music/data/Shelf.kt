@@ -4,16 +4,30 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import icu.xperia.music.App
+import icu.xperia.music.Demo
 import icu.xperia.music.player.Playback
 import icu.xperia.music.player.TrackFiles
+import icu.xperia.music.tg.Library
 import icu.xperia.music.tg.human
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -22,6 +36,7 @@ import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 data class Playlist(val id: Long, val name: String, val tracks: List<Track>)
@@ -54,14 +69,18 @@ object Shelf {
         override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = Unit
     }
 
+    private val loaded = CompletableDeferred<Unit>()
+
     fun init(context: Context) {
         helper = Helper(context)
+        if (!Demo.on) collectAlbums(context)
         App.scope.launch(disk) {
             val db = helper.readableDatabase
             val saved = db.rawQuery("SELECT id, album, artist, number FROM tags", null).use { c ->
                 buildMap { while (c.moveToNext()) put(c.getString(0), AlbumTag(c.getString(1), c.getString(2), c.getInt(3))) }
             }
             tags.update { saved + it }
+            loaded.complete(Unit)
             val items = HashMap<Long, MutableList<Track>>()
             db.rawQuery("SELECT playlist, track FROM items ORDER BY playlist, pos", null).use { c ->
                 while (c.moveToNext()) runCatching { items.getOrPut(c.getLong(0)) { ArrayList() }.add(Track.fromJson(JSONObject(c.getString(1)))) }
@@ -152,11 +171,43 @@ object Shelf {
     val scan = MutableStateFlow<Scan?>(null)
     val scanError = MutableStateFlow<String?>(null)
     private var scanJob: Job? = null
+    @Volatile private var auto = false // нынешний поиск запущен сам, а не кнопкой
+    @Volatile private var stopped = false // остановили кнопкой: до перезапуска сам не начнётся
+    private val failed: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Альбомы собираются сами, когда есть Wi-Fi: сначала вся музыка, потом каждый новый трек. */
+    @OptIn(FlowPreview::class)
+    private fun collectAlbums(context: Context) {
+        App.scope.launch {
+            loaded.await()
+            launch { unmetered(context).collect { free -> if (!free && auto) scanJob?.cancel() } }
+            combine(Library.tracks, Library.loading, unmetered(context), scan.map { it == null }.distinctUntilChanged()) { tracks, loading, free, idle ->
+                if (!loading && free && idle) tracks else emptyList()
+            }.debounce(3_000).collect { if (it.isNotEmpty() && !stopped && !Demo.on) startScan(it, true) }
+        }
+    }
+
+    /** Есть ли сеть, за которую не платят по мегабайтам. */
+    private fun unmetered(context: Context): Flow<Boolean> = callbackFlow {
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, c: NetworkCapabilities) { trySend(c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) }
+            override fun onLost(network: Network) { trySend(false) }
+        }
+        trySend(false)
+        manager.registerDefaultNetworkCallback(callback)
+        awaitClose { manager.unregisterNetworkCallback(callback) }
+    }.distinctUntilChanged()
 
     /** Скачивает начало каждого непроверенного файла и читает из него альбом. */
-    fun startScan(tracks: List<Track>) {
+    @Synchronized
+    fun startScan(tracks: List<Track>, byItself: Boolean = false) {
         if (scanJob?.isActive == true) return
-        val todo = tracks.distinctBy { it.uniqueId }.filter { it.uniqueId !in tags.value }
+        if (!byItself) { failed.clear(); stopped = false }
+        val playing = Playback.state.value.track?.uniqueId
+        val todo = tracks.distinctBy { it.uniqueId }.filter { it.uniqueId !in tags.value && it.uniqueId !in failed && it.uniqueId != playing }
+        if (todo.isEmpty()) return
+        auto = byItself
         scanError.value = null
         scanJob = App.scope.launch(Dispatchers.IO) {
             val done = AtomicInteger(); val found = AtomicInteger(); val limit = Semaphore(3)
@@ -169,7 +220,7 @@ object Shelf {
                                 // Один битый файл не повод останавливаться. Он останется непроверенным
                                 // Играющий трек качает плеер, второй запрос сбил бы ему загрузку. Его альбом плеер прочитает сам
                                 runCatching { t.key != Playback.state.value.track?.key && readTag(t) }.onSuccess { if (it) found.incrementAndGet() }
-                                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else scanError.value = it.human() }
+                                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else { failed.add(t.uniqueId); scanError.value = it.human() } }
                                 scan.value = Scan(done.incrementAndGet(), todo.size, found.get())
                             }
                         }
@@ -181,7 +232,7 @@ object Shelf {
         }
     }
 
-    fun stopScan() { scanJob?.cancel() }
+    fun stopScan() { stopped = true; scanJob?.cancel() }
 
     private suspend fun readTag(t: Track): Boolean {
         val (td, file) = TrackFiles.resolve(t.key)
