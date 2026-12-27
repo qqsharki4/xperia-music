@@ -155,7 +155,7 @@ for x in 25 60 1020 1055; do adb shell input tap $x $y; sleep 1; done; adb exec-
 # Закрыли приложение совсем: трек и место в нём остались
 info() { adb shell dumpsys media_session | grep -A40 "package=$P"; }
 sleep 5; adb shell input keyevent KEYCODE_MEDIA_PAUSE; sleep 2
-was=$(info | grep -m1 -oP 'description=\K[^,]+'); ms=$(info | grep -m1 -oP ' position=\K[0-9]+'); echo "остановились: $was, $ms мс"
+was=$(info | grep -m1 -oP 'description=\K[^,]+'); ms=$(info | grep -m1 -oP ' position=\K[0-9]+' | head -1); echo "остановились: $was, $ms мс"
 [ "${ms:-0}" -gt 4000 ] || fail "слишком рано остановились: ${ms:-нет}"
 adb shell am force-stop $P
 adb shell "echo resume > $D/files/demo_screen.txt; chown -R $U:$U $D/files; restorecon -RF $D"
@@ -165,7 +165,7 @@ adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml
 adb shell input tap 794 1630; sleep 2
 [ "$(playing)" = state=PLAYING ] || fail "после перезапуска трек не продолжается"
 [ "$(info | grep -m1 -oP 'description=\K[^,]+')" = "$was" ] || fail "после перезапуска играет другой трек"
-adb shell input keyevent KEYCODE_MEDIA_PAUSE; sleep 2; now=$(info | grep -m1 -oP ' position=\K[0-9]+'); echo "продолжили: $now мс"
+adb shell input keyevent KEYCODE_MEDIA_PAUSE; sleep 2; now=$(info | grep -m1 -oP ' position=\K[0-9]+' | head -1); echo "продолжили: $now мс"
 [ "${now:-0}" -ge "$ms" ] && [ "$now" -lt $((ms+15000)) ] || fail "место в треке забылось: было $ms, стало ${now:-нет}"
 
 # Звук забрало другое приложение (на 8-й и 16-й секунде). Одного нажатия хватает: сначала с наушников, потом в приложении
