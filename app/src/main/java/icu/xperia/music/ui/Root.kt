@@ -1,5 +1,10 @@
 package icu.xperia.music.ui
 
+import kotlinx.coroutines.Dispatchers
+import icu.xperia.music.tg.human
+import icu.xperia.music.data.Shelf
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -35,7 +40,6 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -112,7 +116,7 @@ fun Root() {
                         if (picking) ChatPicker(first = true) { picking = false } else Home()
                     }
                     state == null || state is TdApi.AuthorizationStateClosing || state is TdApi.AuthorizationStateClosed ||
-                        state is TdApi.AuthorizationStateLoggingOut -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
+                        state is TdApi.AuthorizationStateLoggingOut -> Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner(56.dp) }
                     else -> LoginScreen(state)
                 }
             }
@@ -154,6 +158,31 @@ private fun Home() {
     }
     val open: (String) -> Unit = remember { { if (stack.lastOrNull() != it) stack = stack + it } }
     val addTo: (List<Track>) -> Unit = remember { { adding = it } }
+    var unliking by remember { mutableStateOf<Track?>(null) }
+    val sending = remember { HashSet<String>() }
+    // Отправка не обрывается, если свернуть приложение
+    val toChat: (Track) -> Unit = remember {
+        { t ->
+            if (sending.add(t.uniqueId)) App.scope.launch(Dispatchers.Main) {
+                val chat = Accounts.get(t.account)?.target?.title.orEmpty()
+                toast("Добавляю в «$chat»…")
+                try { Library.addToChat(t); toast("Добавлено в «$chat»") } catch (e: Exception) { toast(e.human()) } finally { sending.remove(t.uniqueId) }
+            }
+        }
+    }
+    val like: (Track) -> Unit = remember {
+        { t ->
+            if (Shelf.playlists.value.find { it.id == Shelf.FAVORITES }?.tracks.orEmpty().any { it.uniqueId == t.uniqueId }) unliking = t
+            else {
+                Shelf.toggleFavorite(t)
+                if (Library.canAdd(t, Library.tracks.value)) scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val chat = Accounts.get(t.account)?.target?.title.orEmpty()
+                    if (snackbar.showSnackbar("В любимом. В «$chat» этого трека нет", "Добавить", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) toChat(t)
+                }
+            }
+        }
+    }
     val tabBack = rememberBack(tab != 0) { tab = 0 }
     // Поле поиска под плеером или другим экраном не должно оставаться активным:
     // при возврате в приложение Android снова открыл бы ему клавиатуру
@@ -170,7 +199,7 @@ private fun Home() {
         if (Demo.screen == "flow") Playback.player.seekTo(50_000)
         if (Demo.screen == "focus") repeat(2) { kotlinx.coroutines.delay(8_000); Demo.stealSound() }
     }
-    CompositionLocalProvider(LocalToast provides toast, LocalBottom provides bottom, LocalOpen provides open, LocalAddTo provides addTo) {
+    CompositionLocalProvider(LocalToast provides toast, LocalBottom provides bottom, LocalOpen provides open, LocalAddTo provides addTo, LocalLike provides like, LocalToChat provides toChat) {
         Box(Modifier.fillMaxSize()) {
             val top = stack.lastOrNull()
             val bar = top == null || withPlayer(top)
@@ -222,6 +251,9 @@ private fun Home() {
             if (playerOpen && state.track != null) Layer(vertical = true, onStill = { PlayerSheet.still = it }, onClosed = { playerOpen = false; scope.launch { PlayerSheet.pull.snapTo(0f) } }) { close -> PlayerScreen(state, close) }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (bar && !playerOpen) bottom else 24.dp))
             adding?.let { AddToSheet(it) { adding = null } }
+            unliking?.let { t -> Confirm("Убрать из любимого?", "«${t.artist} - ${t.title}» исчезнет из любимого. Из чата трек не удалится.", "Убрать", { unliking = null }) {
+                if (Shelf.playlists.value.find { it.id == Shelf.FAVORITES }?.tracks.orEmpty().any { it.uniqueId == t.uniqueId }) Shelf.toggleFavorite(t)
+            } }
         }
     }
 }

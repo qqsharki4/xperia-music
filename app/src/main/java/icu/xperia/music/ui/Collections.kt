@@ -1,5 +1,6 @@
 package icu.xperia.music.ui
 
+import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,12 +80,20 @@ val LocalOpen = staticCompositionLocalOf<(String) -> Unit> { {} }
 /** Показать выбор плейлиста для этих треков. */
 val LocalAddTo = staticCompositionLocalOf<(List<Track>) -> Unit> { {} }
 
+/** Поставить или снять сердечко. */
+val LocalLike = staticCompositionLocalOf<(Track) -> Unit> { {} }
+
+/** Отправить трек в чат с музыкой. */
+val LocalToChat = staticCompositionLocalOf<(Track) -> Unit> { {} }
+
 /** Пункты меню, общие для трека в любом списке. */
 @Composable
 fun TrackMenu(t: Track, close: () -> Unit, header: Boolean = true, extra: @Composable () -> Unit = {}) {
     val toast = LocalToast.current
     val open = LocalOpen.current
     val addTo = LocalAddTo.current
+    val like = LocalLike.current
+    val toChat = LocalToChat.current
     val lists by Shelf.playlists.collectAsState()
     val tags by Shelf.tags.collectAsState()
     val library by Library.tracks.collectAsState()
@@ -94,7 +103,8 @@ fun TrackMenu(t: Track, close: () -> Unit, header: Boolean = true, extra: @Compo
         Item("Играть следующим", Icons.AutoMirrored.Rounded.PlaylistPlay) { Playback.playNext(t); close(); toast("Сыграет следующим") }
         Item("В конец очереди", Icons.AutoMirrored.Rounded.QueueMusic) { Playback.enqueue(t); close(); toast("Добавлено в очередь") }
         Item("В плейлист", Icons.AutoMirrored.Rounded.PlaylistAdd) { close(); addTo(listOf(t)) }
-        Item(if (liked) "В любимом" else "В любимое", if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, selected = liked) { Shelf.toggleFavorite(t); close() }
+        Item(if (liked) "В любимом" else "В любимое", if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, selected = liked) { close(); like(t) }
+        if (Library.canAdd(t, library)) Item("Добавить в чат музыки", Icons.Rounded.LibraryAdd) { close(); toChat(t) }
     }
     MenuGroup {
         if (!tags[t.uniqueId]?.album.isNullOrBlank()) Item("Альбом", Icons.Rounded.Album) {
@@ -216,6 +226,7 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
     val list = lists.find { it.id == id } ?: return
     val open = LocalOpen.current
     var dialog by remember { mutableStateOf("") }
+    var removing by remember { mutableStateOf<Track?>(null) }
     val favorites = id == Shelf.FAVORITES
     fun swap(i: Int, j: Int) = Shelf.edit(id) { old -> old.toMutableList().apply { if (i in indices && j in indices) add(j, removeAt(i)) } }
     CollectionScreen(list.name, summary(list.tracks), list.tracks, onBack, { Mosaic(list.tracks, RoundedCornerShape(32.dp), it, favorites) },
@@ -235,8 +246,13 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
         extra = { i, t, close ->
             if (i > 0) Item("Выше", Icons.Rounded.KeyboardArrowUp) { swap(i, i - 1); close() }
             if (i < list.tracks.lastIndex) Item("Ниже", Icons.Rounded.KeyboardArrowDown) { swap(i, i + 1); close() }
-            Item("Убрать из плейлиста", Icons.Rounded.PlaylistRemove, danger = true) { Shelf.edit(id) { old -> old.filterNot { it.uniqueId == t.uniqueId } }; close() }
+            Item("Убрать из плейлиста", Icons.Rounded.PlaylistRemove, danger = true) { removing = t; close() }
         })
+    removing?.let { t ->
+        Confirm(if (favorites) "Убрать из любимого?" else "Убрать из плейлиста?", "«${t.artist} - ${t.title}» исчезнет из «${list.name}». Из чата трек не удалится.", "Убрать", { removing = null }) {
+            Shelf.edit(id) { old -> old.filterNot { it.uniqueId == t.uniqueId } }
+        }
+    }
     if (dialog == "rename") NameDialog("Переименовать", list.name, "Сохранить", { dialog = "" }) { Shelf.rename(id, it) }
     if (dialog == "delete") Confirm("Удалить плейлист?", "«${list.name}» удалится с телефона. Сами треки останутся в чатах.", "Удалить", { dialog = "" }) { onBack(); Shelf.delete(id) }
 }

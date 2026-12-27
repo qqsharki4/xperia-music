@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -417,7 +416,7 @@ internal fun Transport(state: PlayerState, c: PlayerColors, onSkip: (Int) -> Uni
     val scope = rememberCoroutineScope()
     var pressed by remember { mutableIntStateOf(-1) }
     val side = 56f
-    val play = if (state.playing) 96f else 72f
+    val play = if (state.active) 96f else 72f
     val grow = 0.15f
     val widths = when (pressed) {
         1 -> listOf(side - play * grow / 2, play * (1 + grow), side - play * grow / 2)
@@ -425,11 +424,11 @@ internal fun Transport(state: PlayerState, c: PlayerColors, onSkip: (Int) -> Uni
         2 -> listOf(side, play - side * grow, side * (1 + grow))
         else -> listOf(side, play, side)
     }
-    val corners = listOf(if (pressed == 0) 12f else side / 2, if (pressed == 1) 16f else if (state.playing) 24f else 36f, if (pressed == 2) 12f else side / 2)
+    val corners = listOf(if (pressed == 0) 12f else side / 2, if (pressed == 1) 16f else if (state.active) 24f else 36f, if (pressed == 2) 12f else side / 2)
     val w = List(3) { glide(widths[it], quick(), "width") }
     val r = List(3) { glide(corners[it], quick(), "corner") }
     val slides = remember { List(2) { Animatable(1f) } }
-    val pause = glide(if (state.playing) 1f else 0f, spring(0.8f, 700f), "pause")
+    val pause = glide(if (state.active) 1f else 0f, spring(0.8f, 700f), "pause")
     val skip by rememberUpdatedState(onSkip)
     val rate by rememberUpdatedState(onRate)
 
@@ -469,8 +468,8 @@ internal fun Transport(state: PlayerState, c: PlayerColors, onSkip: (Int) -> Uni
     val path = remember { Path() }
     Row(modifier, Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         Part(0, side, "Назад") { skipIcon(path, c.onTonal, slides[0].value, back = true) }
-        Part(1, 72f, if (state.playing) "Пауза" else "Играть", content = {
-            if (state.buffering) CircularProgressIndicator(Modifier.size(26.dp), color = c.onAccent, strokeWidth = 3.dp)
+        Part(1, 72f, if (state.active) "Пауза" else "Играть", content = {
+            if (state.buffering) Spinner(36.dp, color = c.onAccent)
         }) { if (!state.buffering) playIcon(path, c.onAccent, pause.value) }
         Part(2, side, "Дальше") { skipIcon(path, c.onTonal, slides[1].value, back = false) }
     }

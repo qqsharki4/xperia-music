@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -94,7 +93,7 @@ internal fun LyricsPane(track: Track, clock: PlayClock, c: PlayerColors, onSourc
             catch (e: Exception) { LyricsState.Failed(e.message ?: "Нет связи") }
     }
     when (val f = found) {
-        LyricsState.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
+        LyricsState.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner(52.dp) }
         is LyricsState.Failed -> Message("Текст не загрузился", "Проверь интернет") { TextButton({ attempt++ }) { Text("Повторить") } }
         is LyricsState.Ready -> {
             val l = f.lyrics

@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -92,7 +91,7 @@ private fun Source(name: String, about: String?, sample: String, on: Boolean, on
             Text(about ?: "Ищу…", color = c.onSurfaceVariant, style = t.bodyMedium)
             if (sample.isNotEmpty()) Text(sample, color = c.onSurfaceVariant, style = t.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (about == null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        if (about == null) Spinner(24.dp)
         else if (on) Icon(Icons.Rounded.Check, "Выбрано", tint = c.primary)
     }
 }

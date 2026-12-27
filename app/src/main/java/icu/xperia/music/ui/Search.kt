@@ -22,7 +22,6 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -142,14 +141,14 @@ fun SearchScreen() {
                             Playback.tap(playable, playable.indexOf(t))
                         }
                     },
-                    leading = { if (t != null) PlayingCover(t, active, state.playing) else Badge(Icons.Rounded.MusicNote, RoundedCornerShape(16.dp), size = 52.dp) },
+                    leading = { if (t != null) PlayingCover(t, active, state.active) else Badge(Icons.Rounded.MusicNote, RoundedCornerShape(16.dp), size = 52.dp) },
                     trailing = {
                         val status = added[f.resultId]
                         Box(Modifier.padding(end = 8.dp).bouncy(CircleShape, enabled = status == null) { add(f, false) }
                             .background(if (status == true) c.primary else c.secondaryContainer).size(44.dp), Alignment.Center) {
                             when (status) {
                                 null -> Icon(Icons.Rounded.Add, "Добавить в мою музыку", tint = c.onSecondaryContainer)
-                                false -> LoadingIndicator(Modifier.size(32.dp))
+                                false -> Spinner(28.dp)
                                 true -> Icon(Icons.Rounded.Check, "Добавлено", tint = c.onPrimary)
                             }
                         }

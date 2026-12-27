@@ -70,7 +70,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -194,14 +193,14 @@ fun MiniPlayer(state: PlayerState, onOpen: () -> Unit) {
 private fun PlayButton(state: PlayerState, modifier: Modifier, playingCorner: Int, pausedCorner: Int, icon: Int, source: MutableInteractionSource = remember { MutableInteractionSource() }) {
     val c = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
-    val corner by animateDpAsState((if (state.playing) playingCorner else pausedCorner).dp, spring(0.6f, Spring.StiffnessMediumLow), label = "play")
+    val corner by animateDpAsState((if (state.active) playingCorner else pausedCorner).dp, spring(0.6f, Spring.StiffnessMediumLow), label = "play")
     Box(
         modifier.clip(RoundedCornerShape(corner)).background(c.primary)
             .combinedClickable(source, ripple()) { haptic.performHapticFeedback(HapticFeedbackType.ContextClick); Playback.toggle() },
         Alignment.Center,
     ) {
-        if (state.buffering) CircularProgressIndicator(Modifier.size((icon * 0.85f).dp), color = c.onPrimary, strokeWidth = 3.dp)
-        else AnimatedContent(state.playing, transitionSpec = { (scaleIn() + fadeIn()) togetherWith (scaleOut() + fadeOut()) }, label = "icon") { on ->
+        if (state.buffering) Spinner((icon * 1.15f).dp, color = c.onPrimary)
+        else AnimatedContent(state.active, transitionSpec = { (scaleIn() + fadeIn()) togetherWith (scaleOut() + fadeOut()) }, label = "icon") { on ->
             Icon(if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (on) "Пауза" else "Играть", Modifier.size(icon.dp), c.onPrimary)
         }
     }
@@ -349,6 +348,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val open = LocalOpen.current
+    val like = LocalLike.current
     var mode by rememberSaveable { mutableIntStateOf(Prefs.stage) }
     // Что было открыто, запоминается до следующего раза. Жест «назад» просто сворачивает плеер
     fun select(to: Int) { mode = to; Prefs.stage = to }
@@ -500,10 +500,10 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
                 }
             }
             Key(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Убрать из любимого" else "В любимое", c,
-                Modifier.at(g.right - 40 * density.density, g.title + 5 * density.density), corner = 8.dp, on = liked) { haptic.performHapticFeedback(HapticFeedbackType.ContextClick); Shelf.toggleFavorite(track) }
+                Modifier.at(g.right - 40 * density.density, g.title + 5 * density.density), corner = 8.dp, on = liked) { haptic.performHapticFeedback(HapticFeedbackType.ContextClick); like(track) }
 
             val span = Modifier.width(x(g.right - g.left))
-            SeekBar(clock, state.playing, c, Modifier.at(g.left, g.line - 52 * density.density).then(span))
+            SeekBar(clock, state.active, c, Modifier.at(g.left, g.line - 52 * density.density).then(span))
             Times(clock, c, Modifier.at(g.left, g.times).then(span))
 
             Row(Modifier.at(g.left, g.transport).then(span).height(72.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -558,7 +558,7 @@ private fun Covers(reel: Reel, track: Track, around: Pair<Track?, Track?>, state
         }
     }
     LaunchedEffect(track.key) { delay(1500); arts.keys.retainAll(needed.map { it.uniqueId }.toSet()) }
-    val calm = glide(if (state.playing) 1f else 0.94f, moving(), "calm")
+    val calm = glide(if (state.active) 1f else 0.94f, moving(), "calm")
     val note = rememberVectorPainter(Icons.Rounded.MusicNote)
     val camera = remember { Camera() }
     val matrix = remember { Matrix() }
@@ -682,7 +682,7 @@ private fun QueueRow(state: PlayerState, i: Int, t: Track, c: PlayerColors, pick
     val on = i == state.index
     val shape = glide(if (on) 1f else 0f, quick(), "current")
     var menu by remember { mutableStateOf(false) }
-    val glyph = rememberVectorPainter(if (on && state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow)
+    val glyph = rememberVectorPainter(if (on && state.active) Icons.Rounded.Pause else Icons.Rounded.PlayArrow)
     Row(
         Modifier.fillMaxWidth().height(56.dp).combinedClickable(remember { MutableInteractionSource() }, ripple(), onLongClick = { menu = true }) {
             if (pick != null) pick() else if (on) Playback.toggle() else { Playback.player.seekToDefaultPosition(i); Playback.resume() }

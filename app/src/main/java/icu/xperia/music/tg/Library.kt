@@ -1,5 +1,10 @@
 package icu.xperia.music.tg
 
+import icu.xperia.music.data.Shelf
+import icu.xperia.music.player.TrackFiles
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CoroutineStart
 import icu.xperia.music.App
 import icu.xperia.music.Demo
 import icu.xperia.music.data.Track
@@ -137,6 +142,34 @@ object Library {
         val i = list.indexOfFirst { it.messageId == track.messageId }
         set(track.account, track.chatId, if (i >= 0) list.toMutableList().also { it[i] = track } else listOf(track) + list)
         App.scope.launch { writeCache(track.account, track.chatId) }
+    }
+
+    /** Трека нет ни в одном из музыкальных чатов, и есть куда его добавить. */
+    fun canAdd(t: Track, library: List<Track>): Boolean {
+        val account = Accounts.get(t.account) ?: return false
+        return account.id == scope.account && account.target != null && !loading.value && account.chats.none { it.id == t.chatId } && library.none { it.uniqueId == t.uniqueId }
+    }
+
+    /** Отправляет трек в чат с музыкой. Заново ничего не качается: Telegram берёт свой же файл. */
+    suspend fun addToChat(t: Track) = coroutineScope {
+        val chat = Accounts.get(t.account)?.target?.id ?: throw TdException(0, "Сначала выбери чат с музыкой")
+        val (td, file) = TrackFiles.resolve(t.key)
+        fun mine(m: TdApi.Message) = m.chatId == chat && (m.content as? TdApi.MessageAudio)?.audio?.audio?.let { it.id == file.id || it.remote.uniqueId == t.uniqueId } == true
+        val sent = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeoutOrNull(60_000) {
+                td.messages.first { it is TdApi.UpdateMessageSendSucceeded && mine(it.message) || it is TdApi.UpdateMessageSendFailed && mine(it.message) }
+            }
+        }
+        try {
+            val audio = TdApi.InputAudio(TdApi.InputFileId(file.id), null, t.durationSec, t.title, t.artist)
+            td.send(TdApi.SendMessage(chat, null, null, null, null, TdApi.InputMessageAudio(audio, null)))
+        } catch (e: Exception) { sent.cancel(); throw e }
+        when (val u = sent.await()) {
+            null -> throw TdException(0, "Telegram не ответил, проверь чат")
+            is TdApi.UpdateMessageSendFailed -> throw TdException(u.error.code, u.error.message)
+            is TdApi.UpdateMessageSendSucceeded -> u.message.toTrack(t.account)?.let { Shelf.settle(it) }
+            else -> Unit
+        }
     }
 
     /** Стала известна длина трека. */

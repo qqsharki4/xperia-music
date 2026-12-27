@@ -203,7 +203,7 @@ fun TrackRow(t: Track, index: Int, count: Int, onClick: () -> Unit, menu: @Compo
     val c = MaterialTheme.colorScheme
     GroupRow(
         index, count, t.title, "${t.artist} · ${time(t.durationSec * 1000L)}", selected = active, onLongClick = { open = true }, onClick = onClick,
-        leading = { PlayingCover(t, active, state.playing) },
+        leading = { PlayingCover(t, active, state.active) },
         trailing = {
             Box {
                 IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Ещё", tint = if (active) c.onPrimaryContainer else c.onSurfaceVariant) }

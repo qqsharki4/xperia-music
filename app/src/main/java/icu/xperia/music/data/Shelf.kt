@@ -122,6 +122,11 @@ object Shelf {
     /** Повторно один и тот же трек в плейлист не кладём. */
     fun add(id: Long, tracks: List<Track>) = edit(id) { old -> (old + tracks).distinctBy { it.uniqueId } }
 
+    /** Трек из поиска теперь лежит в чате: в плейлистах меняем его на тот, что не устареет. */
+    fun settle(t: Track) = playlists.value.forEach { p ->
+        if (p.tracks.any { it.uniqueId == t.uniqueId && it.messageId == 0L }) edit(p.id) { old -> old.map { if (it.uniqueId == t.uniqueId && it.messageId == 0L) t else it } }
+    }
+
     fun toggleFavorite(t: Track) = edit(FAVORITES) { old ->
         if (old.any { it.uniqueId == t.uniqueId }) old.filterNot { it.uniqueId == t.uniqueId } else listOf(t) + old
     }

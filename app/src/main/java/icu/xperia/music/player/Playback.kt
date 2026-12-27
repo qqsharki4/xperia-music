@@ -1,5 +1,6 @@
 package icu.xperia.music.player
 
+import android.os.SystemClock
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -41,6 +42,8 @@ data class PlayerState(
     val speed: Float = 1f,
     val artwork: ByteArray? = null,
     val error: String? = null,
+    /** То же, что playing, но короткая подгрузка после перемотки его не сбрасывает: кнопка и волна не дёргаются. */
+    val active: Boolean = playing,
 )
 
 /** Плеер и очередь. Вызывать только из главного потока. */
@@ -71,6 +74,7 @@ object Playback {
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { Prefs.shuffle = shuffleModeEnabled }
 
         override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK && old.mediaItemIndex == new.mediaItemIndex) sought = SystemClock.elapsedRealtime()
             if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) Rhythm.jumped()
             // Мелкие поправки внутри самого плеера не перемотка
             if (reason != Player.DISCONTINUITY_REASON_INTERNAL || kotlin.math.abs(new.positionMs - old.positionMs) > 1000) jumps++
@@ -86,7 +90,7 @@ object Playback {
                     track = player.currentMediaItem?.track,
                     index = player.currentMediaItemIndex,
                     playing = player.isPlaying,
-                    buffering = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady,
+                    active = player.isPlaying || loading(player),
                     shuffle = player.shuffleModeEnabled,
                     repeat = player.repeatMode,
                     speed = if (rewinding) it.speed else player.playbackParameters.speed,
@@ -94,6 +98,7 @@ object Playback {
                     error = if (player.playerError == null) null else it.error,
                 )
             }
+            showLoading()
             measure()
         }
 
@@ -106,6 +111,22 @@ object Playback {
 
         override fun onPlayerError(error: PlaybackException) {
             state.update { it.copy(error = error.cause?.message ?: error.message) }
+        }
+    }
+
+    private var waitingForData: Job? = null
+    private var sought = 0L
+
+    private fun loading(p: Player) = p.playbackState == Player.STATE_BUFFERING && p.playWhenReady && p.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+
+    /** Кружок загрузки только для настоящего ожидания. Перемотка обычно подгружается за миг, и ради неё он не нужен. */
+    private fun showLoading() {
+        if (!loading(player)) {
+            waitingForData?.cancel(); waitingForData = null
+            if (state.value.buffering) state.update { it.copy(buffering = false) }
+        } else if (waitingForData == null) {
+            val patience = if (SystemClock.elapsedRealtime() - sought < 500) 3_000L else 400L
+            waitingForData = App.scope.launch(Dispatchers.Main) { delay(patience); state.update { it.copy(buffering = true) } }
         }
     }
 

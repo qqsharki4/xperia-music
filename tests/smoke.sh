@@ -196,6 +196,15 @@ adb shell input tap 300 1630; sleep 3; adb shell input tap 945 1827; sleep 2; ad
 tap Tidal find; sleep 3; adb exec-out screencap -p > out/find_done.png
 [ "$(title)" = Tidal ] || fail "найденный в плеере трек не включился: $(title)"
 adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'Трек 12 из 12' || fail "после поиска в плеере очередь обрезалась"
+# Сердечко ставится сразу, а снимается только после подтверждения
+heart() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/heart.xml
+  read -r a b c d <<< "$(grep -oP "content-desc=\"$1\".*?bounds=\"\K[^\"]+" out/heart.xml | head -1 | tr '][,' '   ')"; [ -n "${d:-}" ]; }
+if heart "В любимое"; then adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 2; fi
+heart "Убрать из любимого" || fail "сердечко не поставилось"
+adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 2; adb exec-out screencap -p > out/unlike.png
+tap Отмена unlike; sleep 2; heart "Убрать из любимого" || fail "сердечко снялось без подтверждения"
+adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 2; tap Убрать unlike; sleep 2
+heart "В любимое" || fail "сердечко не снялось после подтверждения"
 # Длина не указана ни в Telegram, ни в файле (tests/nolength.m4a, 40 секунд): её надо измерить, показать и запомнить
 python3 -c "
 import json
