@@ -89,5 +89,9 @@ plain: text
         }
         println("LIVE exact $exact of ${songs.size}")
         assertTrue(exact >= songs.size / 2)
+        // У этой песни в базах нет времени строк, но сам текст показать надо
+        val plain = LyricsWeb.find("я ненавижу себя", "ink street 101", 186).lyrics
+        println("LIVE plain ${plain?.source} ${plain?.plain?.lines()?.size}")
+        assertTrue(plain != null && (plain.lines.isNotEmpty() || plain.plain.isNotBlank()))
     }
 }

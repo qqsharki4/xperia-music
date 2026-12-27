@@ -234,13 +234,16 @@ object LyricsWeb {
         val o = JSONObject(get("https://api.lrcmux.dev/get?title=${enc(title)}&artist=${enc(artist)}" + if (seconds > 0) "&duration=$seconds" else "") ?: return null)
         val track = o.getJSONObject("track")
         if (!LyricsFormat.same(title, seconds, track.optString("title"), track.optDouble("duration", 0.0))) return null
-        val lines = o.optJSONArray("lines") ?: return null
-        val raw = List(lines.length()) { lines.getJSONObject(it) }.filter { it.has("start") }.map { l ->
+        val lines = o.optJSONArray("lines")?.let { a -> List(a.length()) { a.getJSONObject(it) } } ?: return null
+        val raw = lines.filter { it.has("start") }.map { l ->
             val words = l.optJSONArray("words") ?: JSONArray()
             RawLine(l.getLong("start"), l.optLong("end").takeIf { it > 0 }, l.optString("text").trim(),
                 List(words.length()) { words.getJSONObject(it) }.map { RawWord(it.getString("text"), it.getLong("start"), it.optLong("end").takeIf { e -> e > 0 }) })
         }
-        return hit(raw, "lrcmux")
+        hit(raw, "lrcmux")?.let { return it }
+        // У многих песен есть только слова, без времени строк
+        val plain = lines.joinToString("\n") { it.optString("text").trim() }.trim()
+        return if (plain.isEmpty()) null else Hit(2, Lyrics(emptyList(), plain, false, false, "lrcmux"))
     }
 
     private fun binimum(title: String, artist: String, seconds: Int): Hit? {
