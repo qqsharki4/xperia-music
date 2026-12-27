@@ -123,7 +123,7 @@ fun Root() {
 private fun CoverPalette() {
     val state by Playback.state.collectAsState()
     val track = state.track ?: return
-    LaunchedEffect(track.uniqueId, state.artwork) { loadCover(track, state.artwork) { coverSeed.value = seedOf(it) } }
+    LaunchedEffect(track.uniqueId, state.artwork) { loadCover(track, state.artwork, FULL) { coverSeed.value = seedOf(it) } }
 }
 
 private enum class Tab(val label: String, val icon: ImageVector) {

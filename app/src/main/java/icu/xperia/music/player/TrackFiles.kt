@@ -21,6 +21,21 @@ object TrackFiles {
         if (track.remoteId.isNotEmpty()) remoteIds[track.key] = track.remoteId
     }
 
+    /**
+     * Картинка трека из Telegram. Ссылка на неё со временем протухает, а у части картинок её нет вовсе,
+     * тогда спрашиваем само сообщение.
+     */
+    suspend fun cover(track: Track): String? {
+        val td = Accounts.clientOrNull(track.account) ?: return null
+        if (track.thumbRemoteId.isNotEmpty()) td.downloadByRemoteId(track.thumbRemoteId)?.let { return it }
+        if (track.messageId == 0L) return null
+        return runCatching {
+            Chats.ensureLoaded(td, track.chatId)
+            val audio = (td.send(TdApi.GetMessage(track.chatId, track.messageId)).content as? TdApi.MessageAudio)?.audio
+            (audio?.albumCoverThumbnail ?: audio?.externalAlbumCovers?.maxByOrNull { it.width })?.file?.let { td.download(it) }
+        }.getOrNull()
+    }
+
     suspend fun resolve(key: String): Pair<TdClient, TdApi.File> {
         Demo.file()?.let { return Accounts.client(0) to it }
         val parts = key.split('/', limit = 3)

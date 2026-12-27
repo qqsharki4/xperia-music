@@ -552,7 +552,7 @@ private fun Covers(reel: Reel, track: Track, around: Pair<Track?, Track?>, state
     for (t in needed) {
         androidx.compose.runtime.key(t.uniqueId) {
             val file = if (t.key == track.key) state.artwork else null
-            LaunchedEffect(file) { if (file != null || t.uniqueId !in arts) loadCover(t, file) { arts[t.uniqueId] = Art(it) } }
+            LaunchedEffect(file) { if (file != null || t.uniqueId !in arts) loadCover(t, file, FULL) { arts[t.uniqueId] = Art(it) } }
         }
     }
     LaunchedEffect(track.key) { delay(1500); arts.keys.retainAll(needed.map { it.uniqueId }.toSet()) }

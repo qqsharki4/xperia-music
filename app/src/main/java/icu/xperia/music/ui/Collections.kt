@@ -113,7 +113,7 @@ fun Mosaic(tracks: List<Track>, shape: Shape, modifier: Modifier, favorites: Boo
         when {
             favorites -> Icon(Icons.Rounded.Favorite, null, Modifier.fillMaxSize(0.45f), c.onTertiaryContainer)
             four.isEmpty() -> Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, Modifier.fillMaxSize(0.45f), c.onSecondaryContainer)
-            four.size < 4 -> Cover(four[0], shape, Modifier.fillMaxSize())
+            four.size < 4 -> Cover(four[0], shape, Modifier.fillMaxSize(), size = CARD)
             else -> Column { four.chunked(2).forEach { pair -> Row(Modifier.weight(1f)) { pair.forEach { Cover(it, RoundedCornerShape(0.dp), Modifier.weight(1f).fillMaxSize()) } } } }
         }
     }
@@ -161,7 +161,7 @@ fun AlbumScreen(key: String, onBack: () -> Unit) {
     val album = remember(library, tags, key) { Shelf.albums(library, tags).find { it.key == key } }
     if (album == null) { Message("Альбома больше нет", "Его треки удалены из чатов") { TextButton(onBack) { Text("Назад") } }; return }
     CollectionScreen(album.title, "${album.artist}\n${summary(album.tracks)}", album.tracks, onBack,
-        { Cover(album.tracks.first(), RoundedCornerShape(32.dp), it) },
+        { Cover(album.tracks.first(), RoundedCornerShape(32.dp), it, size = CARD) },
         actions = { val addTo = LocalAddTo.current; Round(Icons.AutoMirrored.Rounded.PlaylistAdd, "В плейлист", false) { addTo(album.tracks) } },
         onSubtitle = { open("artist/${Shelf.mainArtist(album.artist)}") })
 }
@@ -194,7 +194,7 @@ fun ArtistScreen(name: String, onBack: () -> Unit) {
 fun AlbumPair(pair: List<icu.xperia.music.data.Album>, open: (String) -> Unit, live: Boolean = false) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
     pair.forEach { a ->
         Column(Modifier.weight(1f).popIn(a.key, live).bouncy(RoundedCornerShape(26.dp)) { open("album/${a.key}") }) {
-            Cover(a.tracks.first(), RoundedCornerShape(26.dp), Modifier.fillMaxWidth().aspectRatio(1f))
+            Cover(a.tracks.first(), RoundedCornerShape(26.dp), Modifier.fillMaxWidth().aspectRatio(1f), size = CARD)
             Text(a.title, Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${a.artist} · ${plural(a.tracks.size, "трек", "трека", "треков")}", Modifier.padding(horizontal = 6.dp).padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

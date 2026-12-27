@@ -14,6 +14,7 @@ import com.google.common.util.concurrent.SettableFuture
 import icu.xperia.music.App
 import icu.xperia.music.R
 import icu.xperia.music.data.Track
+import icu.xperia.music.ui.CARD
 import icu.xperia.music.ui.coverSeed
 import icu.xperia.music.ui.loadCover
 import icu.xperia.music.ui.seedColor
@@ -44,7 +45,7 @@ class CoverLoader : BitmapLoader {
     /** loadCover отдаёт картинки по нарастающей качества, берём последнюю. Без сети хватит и миниатюры. */
     private suspend fun cover(track: Track): Bitmap? {
         var best: Bitmap? = null
-        withTimeoutOrNull(10_000) { loadCover(track, null) { best = it.asAndroidBitmap() } }
+        withTimeoutOrNull(6_000) { loadCover(track, null, CARD) { best = it.asAndroidBitmap() } }
         return best?.let(::fit)
     }
 

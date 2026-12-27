@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
@@ -33,41 +34,76 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import icu.xperia.music.data.ArtworkStore
 import icu.xperia.music.data.Track
-import icu.xperia.music.tg.Accounts
+import icu.xperia.music.player.TrackFiles
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private val covers = LruCache<String, ImageBitmap>(200)
+/** Сторона картинки: строка списка, карточка альбома, большой плеер. */
+const val SMALL = 320
+const val CARD = 640
+const val FULL = 1280
 
-private fun decode(bytes: ByteArray): ImageBitmap? = runCatching {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+private val covers = object : LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 5).coerceAtMost(96L shl 20).toInt()) {
+    override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+}
+
+private fun decode(side: Int, read: (BitmapFactory.Options) -> Bitmap?): ImageBitmap? = runCatching {
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    read(o)
+    val large = maxOf(o.outWidth, o.outHeight)
     var sample = 1
-    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 900) sample *= 2
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+    while (large / (sample * 2) >= side) sample *= 2
+    val b = read(BitmapFactory.Options().apply { inSampleSize = sample })!!
+    val k = side.toFloat() / maxOf(b.width, b.height)
+    if (k > 0.8f) b.asImageBitmap() else Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true).asImageBitmap()
 }.getOrNull()
 
-/** Обложка: сначала размытая миниатюра, потом картинка из Telegram, а если есть, то вшитая в файл. */
-suspend fun loadCover(track: Track, artwork: ByteArray?, onImage: (ImageBitmap) -> Unit) = withContext(Dispatchers.IO) {
-    artwork?.let(::decode)?.let { onImage(it); return@withContext }
-    covers[track.uniqueId]?.let { onImage(it); return@withContext }
-    track.mini.takeIf { it.isNotEmpty() }?.let { decode(Base64.decode(it, Base64.NO_WRAP)) }?.let(onImage)
-    if (track.thumbRemoteId.isNotEmpty()) {
-        val loaded = Accounts.clientOrNull(track.account)?.downloadByRemoteId(track.thumbRemoteId)?.let { BitmapFactory.decodeFile(it)?.asImageBitmap() }
-        if (loaded != null) { covers.put(track.uniqueId, loaded); onImage(loaded) }
+private fun decode(bytes: ByteArray, side: Int) = decode(side) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }
+private fun decode(path: String, side: Int) = decode(side) { BitmapFactory.decodeFile(path, it) }
+private fun side(image: ImageBitmap) = maxOf(image.width, image.height)
+
+/**
+ * Обложка по нарастающей качества: размытая миниатюра, картинка из Telegram, большая из файла или из интернета.
+ * Для строки списка картинки из Telegram хватает, интернет нужен, только если её нет.
+ */
+suspend fun loadCover(track: Track, artwork: ByteArray?, size: Int = SMALL, onImage: (ImageBitmap) -> Unit) = withContext(Dispatchers.IO) {
+    val key = "${track.uniqueId}/$size"
+    fun done(image: ImageBitmap) { covers.put(key, image); onImage(image) }
+
+    val inside = artwork?.let { decode(it, size) }
+    if (artwork != null && inside != null && side(inside) >= minOf(size, CARD)) {
+        if (size > SMALL) ArtworkStore.save(track, artwork)
+        done(inside)
+        return@withContext
     }
+    covers[key]?.let { onImage(it); return@withContext }
+    ArtworkStore.saved(track)?.let { decode(it.path, size) }?.let { done(it); return@withContext }
+
+    var best = inside ?: covers["${track.uniqueId}/$SMALL"]
+    if (best != null) onImage(best)
+    else {
+        track.mini.takeIf { it.isNotEmpty() }?.let { decode(Base64.decode(it, Base64.NO_WRAP), size) }?.let(onImage)
+        best = TrackFiles.cover(track)?.let { decode(it, size) }
+        if (best != null) { covers.put("${track.uniqueId}/$SMALL", best); onImage(best) }
+    }
+    if (best != null && size == SMALL) return@withContext
+    // У играющего трека вот-вот может найтись картинка в самом файле, она вернее
+    if (size == FULL && artwork == null) delay(700)
+    ArtworkStore.find(track)?.let { decode(it.path, size) }?.let { if (best == null || side(it) > side(best)) done(it) }
 }
 
 @Composable
-fun rememberCover(track: Track, artwork: ByteArray? = null): ImageBitmap? {
-    val image by produceState(covers[track.uniqueId], track.uniqueId, artwork) { loadCover(track, artwork) { value = it } }
+fun rememberCover(track: Track, artwork: ByteArray? = null, size: Int = SMALL): ImageBitmap? {
+    val image by produceState(covers["${track.uniqueId}/$size"] ?: covers["${track.uniqueId}/$SMALL"], track.uniqueId, artwork, size) { loadCover(track, artwork, size) { value = it } }
     return image
 }
 
 @Composable
-fun Cover(track: Track, shape: Shape, modifier: Modifier = Modifier, artwork: ByteArray? = null) {
-    val image = rememberCover(track, artwork)
+fun Cover(track: Track, shape: Shape, modifier: Modifier = Modifier, artwork: ByteArray? = null, size: Int = SMALL) {
+    val image = rememberCover(track, artwork, size)
     Box(modifier.clip(shape).background(MaterialTheme.colorScheme.secondaryContainer), Alignment.Center) {
         if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Icon(Icons.Rounded.MusicNote, null, Modifier.fillMaxSize(0.45f), tint = MaterialTheme.colorScheme.onSecondaryContainer)

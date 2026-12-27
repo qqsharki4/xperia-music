@@ -143,7 +143,7 @@ fun LibraryScreen() {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         itemsIndexed(all.take(12), key = { _, t -> t.key }) { i, t ->
                             Column(Modifier.width(148.dp).bouncy(RoundedCornerShape(26.dp)) { Playback.tap(all, i) }) {
-                                Cover(t, RoundedCornerShape(26.dp), Modifier.size(148.dp))
+                                Cover(t, RoundedCornerShape(26.dp), Modifier.size(148.dp), size = CARD)
                                 Text(t.title, Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(t.artist, Modifier.padding(horizontal = 6.dp).padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
