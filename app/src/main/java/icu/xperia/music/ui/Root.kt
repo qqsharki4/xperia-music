@@ -154,6 +154,8 @@ private fun Home() {
     }
     CompositionLocalProvider(LocalToast provides toast, LocalBottom provides bottom, LocalOpen provides open, LocalAddTo provides addTo) {
         Box(Modifier.fillMaxSize()) {
+            val top = stack.lastOrNull()
+            val bar = top == null || withPlayer(top)
             Box(Modifier.fillMaxSize().drawWithContent { if (!PlayerSheet.covers) drawContent() }) {
             AnimatedContent(tab, Modifier.follow(tabBack), transitionSpec = {
                 (fadeIn() + slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it / 24 }) togetherWith fadeOut()
@@ -184,8 +186,6 @@ private fun Home() {
                     }
                 }
             }
-            val top = stack.lastOrNull()
-            val bar = top == null || withPlayer(top)
             val back = MaterialTheme.colorScheme.background
             if (bar && (top == null || state.track != null))
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom).background(Brush.verticalGradient(listOf(Color.Transparent, back.copy(alpha = 0.92f), back))))

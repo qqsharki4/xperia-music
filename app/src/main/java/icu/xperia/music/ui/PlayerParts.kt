@@ -1,7 +1,7 @@
 package icu.xperia.music.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -101,9 +101,9 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Пружины Material 3 Expressive: быстрые для нажатий, обычные для перемещений, ровные для прозрачности. */
-internal fun <T> quick(): AnimationSpec<T> = spring(0.6f, 800f)
-internal fun <T> moving(): AnimationSpec<T> = spring(0.8f, 380f)
-internal fun <T> fading(): AnimationSpec<T> = spring(1f, 1600f)
+internal fun <T> quick(): FiniteAnimationSpec<T> = spring(0.6f, 800f)
+internal fun <T> moving(): FiniteAnimationSpec<T> = spring(0.8f, 380f)
+internal fun <T> fading(): FiniteAnimationSpec<T> = spring(1f, 1600f)
 
 // ---------- Цвета ----------
 
