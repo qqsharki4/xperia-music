@@ -60,14 +60,17 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -136,13 +139,13 @@ import icu.xperia.music.data.Track
 import icu.xperia.music.player.Playback
 import icu.xperia.music.player.PlayerState
 import icu.xperia.music.tg.Accounts
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sign
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.roundToInt
-import kotlin.math.sign
 
 /** Позиция и длительность в миллисекундах. */
 @Composable
@@ -439,13 +442,13 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
             Box {
                 var menu by remember { mutableStateOf(false) }
                 Key(Glyphs.more, "Ещё", c) { menu = true }
-                DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(20.dp)) {
+                Menu(menu, { menu = false }) {
                     // Экран альбома или исполнителя открывается под плеером, поэтому плеер уходит
                     CompositionLocalProvider(LocalOpen provides { onClose(); open(it) }) {
-                        TrackMenu(track, { menu = false }) {
-                            Item("Источник текста") { menu = false; sources = true }
-                            Item("О файле") { menu = false; about = true }
-                            Item("Настройки плеера") { menu = false; settings = true }
+                        TrackMenu(track, { menu = false }, header = false) {
+                            Item("Источник текста", Icons.Rounded.Lyrics) { menu = false; sources = true }
+                            Item("О файле", Icons.Rounded.Info) { menu = false; about = true }
+                            Item("Настройки плеера", Icons.Rounded.Tune) { menu = false; settings = true }
                         }
                     }
                 }
@@ -505,9 +508,9 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
                         val next = listOf(1f, 1.5f, 2f).firstOrNull { it > state.speed + 0.05f } ?: 1f
                         Playback.player.setPlaybackSpeed(next)
                     }
-                    DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(20.dp)) {
-                        for (v in listOf(0.5f, 1f, 1.2f, 1.5f, 1.7f, 2f)) Item(speedText(v) + if (abs(v - state.speed) < 0.01f) "  •" else "") { menu = false; Playback.player.setPlaybackSpeed(v) }
-                    }
+                    Menu(menu, { menu = false }, 136.dp) { MenuGroup {
+                        for (v in listOf(0.5f, 1f, 1.2f, 1.5f, 1.7f, 2f)) Item(speedText(v), selected = abs(v - state.speed) < 0.01f) { menu = false; Playback.player.setPlaybackSpeed(v) }
+                    } }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     Segment(Icons.Rounded.FormatQuote, "Текст песни", c, mode == LYRICS, left = true) { mode = if (mode == LYRICS) COVER else LYRICS }
@@ -670,8 +673,8 @@ private fun QueueRow(state: PlayerState, i: Int, t: Track, c: PlayerColors) {
         }
         Box {
             Key(Glyphs.more, "Действия", c, tint = { it.second }) { menu = true }
-            DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(20.dp)) {
-                TrackMenu(t, { menu = false }) { if (!on) Item("Убрать из очереди") { menu = false; if (i < Playback.player.mediaItemCount) Playback.player.removeMediaItem(i) } }
+            Menu(menu, { menu = false }) {
+                TrackMenu(t, { menu = false }) { if (!on) Item("Убрать из очереди", Icons.Rounded.PlaylistRemove, danger = true) { menu = false; if (i < Playback.player.mediaItemCount) Playback.player.removeMediaItem(i) } }
             }
         }
     }

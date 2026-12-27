@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -116,9 +115,9 @@ fun SearchScreen() {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             if (account.chats.size > 1) Box {
                 Pill("В чат: ${account.target?.title}", false) { targets = true }
-                DropdownMenu(targets, { targets = false }, shape = RoundedCornerShape(20.dp)) {
-                    account.chats.forEach { m -> Item(m.title) { targets = false; Accounts.update(account.id) { it.copy(targetId = m.id) } } }
-                }
+                Menu(targets, { targets = false }) { MenuGroup {
+                    account.chats.forEach { m -> Item(m.title, selected = account.targetId == m.id) { targets = false; Accounts.update(account.id) { it.copy(targetId = m.id) } } }
+                } }
             }
             page?.botButton?.let { Pill(it, true) { context.openLink("https://t.me/$bot") } }
         }

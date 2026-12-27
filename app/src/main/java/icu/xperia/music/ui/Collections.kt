@@ -22,14 +22,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,7 +79,7 @@ val LocalAddTo = staticCompositionLocalOf<(List<Track>) -> Unit> { {} }
 
 /** Пункты меню, общие для трека в любом списке. */
 @Composable
-fun TrackMenu(t: Track, close: () -> Unit, extra: @Composable () -> Unit = {}) {
+fun TrackMenu(t: Track, close: () -> Unit, header: Boolean = true, extra: @Composable () -> Unit = {}) {
     val toast = LocalToast.current
     val open = LocalOpen.current
     val addTo = LocalAddTo.current
@@ -80,16 +87,21 @@ fun TrackMenu(t: Track, close: () -> Unit, extra: @Composable () -> Unit = {}) {
     val tags by Shelf.tags.collectAsState()
     val library by Library.tracks.collectAsState()
     val liked = lists.find { it.id == Shelf.FAVORITES }?.tracks.orEmpty().any { it.uniqueId == t.uniqueId }
-    Item("Играть следующим") { Playback.playNext(t); close(); toast("Сыграет следующим") }
-    Item("В конец очереди") { Playback.enqueue(t); close(); toast("Добавлено в очередь") }
-    Item("В плейлист") { close(); addTo(listOf(t)) }
-    Item(if (liked) "Убрать из любимого" else "В любимое") { Shelf.toggleFavorite(t); close() }
-    if (!tags[t.uniqueId]?.album.isNullOrBlank()) Item("Альбом") {
-        close()
-        Shelf.albums(library, tags).find { a -> a.tracks.any { it.uniqueId == t.uniqueId } }?.let { open("album/${it.key}") }
+    if (header) MenuTrack(t)
+    MenuGroup {
+        Item("Играть следующим", Icons.AutoMirrored.Rounded.PlaylistPlay) { Playback.playNext(t); close(); toast("Сыграет следующим") }
+        Item("В конец очереди", Icons.AutoMirrored.Rounded.QueueMusic) { Playback.enqueue(t); close(); toast("Добавлено в очередь") }
+        Item("В плейлист", Icons.AutoMirrored.Rounded.PlaylistAdd) { close(); addTo(listOf(t)) }
+        Item(if (liked) "В любимом" else "В любимое", if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, selected = liked) { Shelf.toggleFavorite(t); close() }
     }
-    if (library.any { Shelf.mainArtist(it.artist).equals(Shelf.mainArtist(t.artist), true) }) Item("Исполнитель") { close(); open("artist/${Shelf.mainArtist(t.artist)}") }
-    extra()
+    MenuGroup {
+        if (!tags[t.uniqueId]?.album.isNullOrBlank()) Item("Альбом", Icons.Rounded.Album) {
+            close()
+            Shelf.albums(library, tags).find { a -> a.tracks.any { it.uniqueId == t.uniqueId } }?.let { open("album/${it.key}") }
+        }
+        if (library.any { Shelf.mainArtist(it.artist).equals(Shelf.mainArtist(t.artist), true) }) Item("Исполнитель", Icons.Rounded.Person) { close(); open("artist/${Shelf.mainArtist(t.artist)}") }
+    }
+    MenuGroup { extra() }
 }
 
 /** Обложка плейлиста: четыре первые картинки или одна. */
@@ -214,9 +226,9 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
             }
         },
         extra = { i, t, close ->
-            if (i > 0) Item("Выше") { swap(i, i - 1); close() }
-            if (i < list.tracks.lastIndex) Item("Ниже") { swap(i, i + 1); close() }
-            Item("Убрать из плейлиста") { Shelf.edit(id) { old -> old.filterNot { it.uniqueId == t.uniqueId } }; close() }
+            if (i > 0) Item("Выше", Icons.Rounded.KeyboardArrowUp) { swap(i, i - 1); close() }
+            if (i < list.tracks.lastIndex) Item("Ниже", Icons.Rounded.KeyboardArrowDown) { swap(i, i + 1); close() }
+            Item("Убрать из плейлиста", Icons.Rounded.PlaylistRemove, danger = true) { Shelf.edit(id) { old -> old.filterNot { it.uniqueId == t.uniqueId } }; close() }
         })
     if (dialog == "rename") NameDialog("Переименовать", list.name, "Сохранить", { dialog = "" }) { Shelf.rename(id, it) }
     if (dialog == "delete") Confirm("Удалить плейлист?", "«${list.name}» удалится с телефона. Сами треки останутся в чатах.", "Удалить", { dialog = "" }) { onBack(); Shelf.delete(id) }

@@ -1,44 +1,39 @@
 package icu.xperia.music.ui
 
-import androidx.compose.foundation.layout.imePadding
-import icu.xperia.music.data.Shelf
-import icu.xperia.music.data.AlbumTag
-import icu.xperia.music.data.Album
-import icu.xperia.music.Demo
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -55,6 +50,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import icu.xperia.music.Demo
+import icu.xperia.music.data.Album
+import icu.xperia.music.data.AlbumTag
+import icu.xperia.music.data.Shelf
 import icu.xperia.music.data.Track
 import icu.xperia.music.player.Playback
 import icu.xperia.music.tg.Accounts
@@ -103,10 +102,10 @@ fun LibraryScreen() {
                             Text(title, Modifier.weight(1f, false), style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (account.chats.size > 1) Icon(Icons.Rounded.KeyboardArrowDown, "Выбрать чат", Modifier.padding(start = 6.dp).size(32.dp), c.primary)
                         }
-                        DropdownMenu(choosing, { choosing = false }, shape = RoundedCornerShape(20.dp)) {
-                            Item("Все чаты") { chat = 0L; choosing = false }
-                            account.chats.forEach { m -> Item(m.title) { chat = m.id; choosing = false } }
-                        }
+                        Menu(choosing, { choosing = false }) { MenuGroup {
+                            Item("Все чаты", selected = chat == 0L) { chat = 0L; choosing = false }
+                            account.chats.forEach { m -> Item(m.title, selected = chat == m.id) { chat = m.id; choosing = false } }
+                        } }
                     }
                     Text("${plural(all.size, "трек", "трека", "треков")} · ${hours(all.sumOf { it.durationSec * 1000L })}", Modifier.padding(top = 4.dp),
                         style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant)
@@ -162,7 +161,7 @@ fun LibraryScreen() {
             if (all.isNotEmpty() && shown.isEmpty()) item { Text("Ничего не нашлось", Modifier.padding(20.dp), color = c.onSurfaceVariant) }
             itemsIndexed(shown, key = { _, t -> "l" + t.key }) { i, t ->
                 TrackRow(t, i, shown.size, { Playback.tap(shown, i) }) { close ->
-                    TrackMenu(t, close) { Item("Удалить из чата") { deleting = t; close() } }
+                    TrackMenu(t, close) { Item("Удалить из чата", Icons.Rounded.Delete, danger = true) { deleting = t; close() } }
                 }
             }
         }
@@ -211,9 +210,6 @@ private fun LazyListScope.artists(artists: List<List<Track>>, open: (String) -> 
 }
 
 @Composable
-fun Item(text: String, onClick: () -> Unit) = DropdownMenuItem(text = { Text(text) }, onClick = onClick)
-
-@Composable
 fun TrackRow(t: Track, index: Int, count: Int, onClick: () -> Unit, menu: @Composable (close: () -> Unit) -> Unit) {
     val state by Playback.state.collectAsState()
     val active = t.key == state.track?.key
@@ -225,7 +221,7 @@ fun TrackRow(t: Track, index: Int, count: Int, onClick: () -> Unit, menu: @Compo
         trailing = {
             Box {
                 IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Ещё", tint = if (active) c.onPrimaryContainer else c.onSurfaceVariant) }
-                DropdownMenu(open, { open = false }, shape = RoundedCornerShape(20.dp)) { menu { open = false } }
+                Menu(open, { open = false }) { menu { open = false } }
             }
         },
     )

@@ -74,6 +74,7 @@ for theme in yes no; do
     launch 5
     n=$(echo "$s" | sed 's/layer://; s#/.*##')
     adb exec-out screencap -p > "out/demo_${n}_night_$theme.png"
+    case $s in layer:playlist/2) adb shell input swipe 400 1500 400 1500 900; sleep 2; adb exec-out screencap -p > out/demo_menu.png;; esac
     if [ $s = 2 ] && [ $theme = yes ]; then for k in 1 2 3 4 5; do adb shell input swipe 540 1450 540 300 500; sleep 1; adb exec-out screencap -p > out/demo_2_$k.png; done; fi
   done
 done
@@ -141,7 +142,7 @@ adb exec-out screencap -p > out/live_next.png
 adb shell input motionevent DOWN 762 1637; sleep 1; adb exec-out screencap -p > out/live_hold.png; adb shell input motionevent UP 762 1637; sleep 1
 [ "$(title)" = "Neon Rain" ] || fail "удержание переключило трек"
 adb shell input tap 1000 140; sleep 2; adb exec-out screencap -p > out/live_menu.png
-adb shell input tap 800 1028; sleep 12; adb exec-out screencap -p > out/live_sources.png; adb shell input keyevent BACK; sleep 2
+adb shell input tap 800 1104; sleep 12; adb exec-out screencap -p > out/live_sources.png; adb shell input keyevent BACK; sleep 2
 adb shell input tap 945 1827; sleep 2; adb exec-out screencap -p > out/live_queue.png
 adb shell input tap 400 300; sleep 3; adb exec-out screencap -p > out/live_find.png; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
 adb shell input motionevent DOWN 540 500; for y in 600 800 1000; do adb shell input motionevent MOVE 540 $y; done; adb exec-out screencap -p > out/live_pull.png
