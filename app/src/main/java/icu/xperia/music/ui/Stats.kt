@@ -359,7 +359,7 @@ private fun DayPicker(days: Set<Long>, now: Long?, onClose: () -> Unit, onPick: 
         override fun isSelectableYear(year: Int) = year in years
     })
     DatePickerDialog(onClose, { TextButton({ state.selectedDateMillis?.let { onPick(Math.floorDiv(it, day)) }; onClose() }, enabled = state.selectedDateMillis != null) { Text("Показать") } },
-        dismissButton = { TextButton(onClose) { Text("Отмена") } }) { DatePicker(state, title = null, showModeToggle = false) }
+        dismissButton = { TextButton(onClose) { Text("Отмена") } }) { DatePicker(state, title = { Box(Modifier.height(20.dp)) }, showModeToggle = false) }
 }
 
 @Composable
