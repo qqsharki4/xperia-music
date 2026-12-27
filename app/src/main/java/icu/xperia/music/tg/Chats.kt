@@ -46,11 +46,11 @@ object Chats {
     suspend fun withMusic(td: TdClient): List<TdApi.Chat> {
         val counts = LinkedHashMap<Long, Int>()
         var offset = ""
-        repeat(8) {
+        for (i in 0 until 8) {
             val page = td.send(TdApi.SearchMessages(null, "", offset, 100, TdApi.SearchMessagesFilterAudio(), null, 0, 0))
             page.messages.forEach { counts.merge(it.chatId, 1, Int::plus) }
             offset = page.nextOffset.orEmpty()
-            if (offset.isEmpty()) return@repeat
+            if (offset.isEmpty()) break
         }
         return counts.entries.sortedByDescending { it.value }.mapNotNull { runCatching { td.send(TdApi.GetChat(it.key)) }.getOrNull() }
     }
