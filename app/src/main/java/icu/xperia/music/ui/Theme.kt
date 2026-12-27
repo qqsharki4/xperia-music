@@ -107,9 +107,9 @@ private fun scheme(seed: Seed, dark: Boolean): ColorScheme {
     val p = seed.chroma; val s = seed.chroma * 0.4f; val t = seed.chroma * 0.75f; val n = seed.chroma * 0.12f; val v = seed.chroma * 0.2f
     val h3 = h + 1.05f
     return if (dark) darkColorScheme(
-        primary = tone(82, p, h), onPrimary = tone(18, p, h), primaryContainer = tone(32, p, h), onPrimaryContainer = tone(92, p * 0.6f, h),
-        secondary = tone(82, s, h), onSecondary = tone(20, s, h), secondaryContainer = tone(26, s, h), onSecondaryContainer = tone(90, s, h),
-        tertiary = tone(82, t, h3), onTertiary = tone(20, t, h3), tertiaryContainer = tone(32, t, h3), onTertiaryContainer = tone(92, t * 0.6f, h3),
+        primary = tone(82, p, h), onPrimary = tone(18, p, h), primaryContainer = tone(29, p * 0.55f, h), onPrimaryContainer = tone(93, p * 0.4f, h),
+        secondary = tone(82, s, h), onSecondary = tone(20, s, h), secondaryContainer = tone(24, s * 0.75f, h), onSecondaryContainer = tone(90, s, h),
+        tertiary = tone(82, t, h3), onTertiary = tone(20, t, h3), tertiaryContainer = tone(29, t * 0.6f, h3), onTertiaryContainer = tone(92, t * 0.6f, h3),
         background = tone(6, n, h), onBackground = tone(92, n, h), surface = tone(6, n, h), onSurface = tone(92, n, h),
         surfaceVariant = tone(30, v, h), onSurfaceVariant = tone(76, v, h), outline = tone(58, v, h), outlineVariant = tone(28, v, h),
         surfaceContainerLowest = tone(3, n, h), surfaceContainerLow = tone(9, n, h), surfaceContainer = tone(12, v, h),
