@@ -131,6 +131,17 @@ adb shell input keyevent HOME; sleep 2; adb shell am start -n $P/.MainActivity >
 adb exec-out screencap -p > out/return.png
 adb shell dumpsys input_method | grep -q 'mInputShown=true' && fail "после возврата открылась клавиатура"
 
+# Звук забрало другое приложение (на 8-й и 16-й секунде). Одного нажатия хватает: сначала с наушников, потом в приложении
+until_state() { for k in $(seq 20); do [ "$(playing)" = "state=$1" ] && return 0; sleep 0.5; done; return 1; }
+adb shell am force-stop $P
+adb shell "echo focus > $D/files/demo_screen.txt; chown -R $U:$U $D/files; restorecon -RF $D"
+launch 3
+until_state PLAYING || fail "музыка не включилась"
+until_state PAUSED || fail "звук не перехватился"
+adb shell input keyevent KEYCODE_MEDIA_PLAY; sleep 1; [ "$(playing)" = state=PLAYING ] || fail "кнопка на наушниках не вернула звук с одного раза"
+until_state PAUSED || fail "звук не перехватился второй раз"
+adb shell input tap 794 1630; sleep 1; [ "$(playing)" = state=PLAYING ] || fail "кнопка в приложении не вернула звук с одного раза"
+
 # Большой плеер вживую: обложка едет за пальцем, смахивание включает следующий, текст течёт, меню и перемотка работают
 title() { adb shell dumpsys media_session | grep -A40 "package=$P" | grep -m1 -oP 'description=\K[^,]+'; }
 adb shell am force-stop $P

@@ -161,7 +161,7 @@ object PluginBridge {
         main.post {
             val p = Playback.player
             when (action) {
-                "play" -> if (!p.playWhenReady && p.mediaItemCount > 0) Playback.toggle()
+                "play" -> if (!Playback.going && p.mediaItemCount > 0) Playback.resume()
                 "pause" -> p.pause()
                 "next" -> p.seekToNext()
                 "previous" -> p.seekToPrevious()

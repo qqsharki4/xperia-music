@@ -163,9 +163,10 @@ private fun Home() {
         owner?.lifecycle?.addObserver(observer)
         onDispose { owner?.lifecycle?.removeObserver(observer) }
     }
-    if (Demo.screen == "play" || Demo.screen == "flow") LaunchedEffect(Unit) {
+    if (Demo.screen == "play" || Demo.screen == "flow" || Demo.screen == "focus") LaunchedEffect(Unit) {
         Playback.play(Library.tracks.value, 1)
         if (Demo.screen == "flow") Playback.player.seekTo(50_000)
+        if (Demo.screen == "focus") repeat(2) { kotlinx.coroutines.delay(8_000); Demo.stealSound() }
     }
     CompositionLocalProvider(LocalToast provides toast, LocalBottom provides bottom, LocalOpen provides open, LocalAddTo provides addTo) {
         Box(Modifier.fillMaxSize()) {

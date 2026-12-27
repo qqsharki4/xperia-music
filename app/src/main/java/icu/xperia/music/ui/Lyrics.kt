@@ -160,7 +160,7 @@ private fun Flow(rows: List<Verse>, lyrics: Lyrics, clock: PlayClock, c: PlayerC
         rows.forEachIndexed { i, row ->
             FlowingLine(row, i == current, fill, clock, c) {
                 Playback.player.seekTo(row.line.atMs)
-                if (!Playback.player.playWhenReady) Playback.toggle()
+                if (!Playback.going) Playback.resume()
                 free = false
             }
         }

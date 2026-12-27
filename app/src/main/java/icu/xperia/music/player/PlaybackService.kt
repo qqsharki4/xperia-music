@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
 import androidx.annotation.OptIn
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
@@ -26,9 +27,15 @@ class PlaybackService : MediaSessionService() {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        session = MediaSession.Builder(this, Playback.player).setSessionActivity(open).setBitmapLoader(CoverLoader())
+        session = MediaSession.Builder(this, controlled).setSessionActivity(open).setBitmapLoader(CoverLoader())
             .setCallback(callback).setMediaButtonPreferences(buttons()).build().also(::addSession)
         Playback.player.addListener(modes)
+    }
+
+    /** Кнопка «играть» в шторке и на наушниках тоже забирает звук обратно у другого приложения. */
+    private val controlled = object : ForwardingPlayer(Playback.player) {
+        override fun play() = Playback.resume()
+        override fun setPlayWhenReady(on: Boolean) { if (on) Playback.resume() else super.setPlayWhenReady(false) }
     }
 
     /** Кнопки по краям от «назад, пауза, дальше»: в шторке, на экране блокировки и на часах. */

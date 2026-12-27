@@ -147,7 +147,7 @@ object Playback {
         startService()
         player.setMediaItems(queue.map(::item), index, 0)
         player.prepare()
-        player.play()
+        resume()
     }
 
     /** Нажатие на трек в списке: играющий ставит на паузу и продолжает, любой другой включает. */
@@ -171,14 +171,21 @@ object Playback {
         if (player.mediaItemCount == 0) play(listOf(t), 0) else player.addMediaItem(item(t))
     }
 
-    fun toggle() {
-        if (player.playWhenReady && player.playbackState != Player.STATE_ENDED && player.playerError == null) player.pause()
-        else {
-            startService()
-            if (player.playbackState == Player.STATE_IDLE) player.prepare()
-            if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition(player.currentMediaItemIndex)
-            player.play()
-        }
+    /** Просили играть, но звук забрало другое приложение: плеер молча ждёт. */
+    private val waiting get() = player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE
+
+    /** Играет или вот-вот заиграет, и нажатие должно поставить паузу. */
+    val going get() = player.playWhenReady && !waiting && player.playbackState != Player.STATE_ENDED && player.playerError == null
+
+    fun toggle() { if (going) player.pause() else resume() }
+
+    /** Включает музыку, даже если звук сейчас у другого приложения. */
+    fun resume() {
+        startService()
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition(player.currentMediaItemIndex)
+        if (waiting) player.pause() // иначе плеер считает, что уже играет, и звук обратно не просит
+        player.play()
     }
 
     fun cycleRepeat() {
@@ -195,6 +202,7 @@ object Playback {
     }
 
     private fun startService() {
-        App.instance.startService(Intent(App.instance, PlaybackService::class.java))
+        // Из фона (кнопка на наушниках) Android может отказать, но тогда служба уже работает
+        runCatching { App.instance.startService(Intent(App.instance, PlaybackService::class.java)) }
     }
 }

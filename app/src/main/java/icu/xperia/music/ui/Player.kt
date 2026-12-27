@@ -654,7 +654,7 @@ private fun QueueRow(state: PlayerState, i: Int, t: Track, c: PlayerColors) {
     val glyph = rememberVectorPainter(if (on && state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow)
     Row(
         Modifier.fillMaxWidth().height(56.dp).combinedClickable(remember { MutableInteractionSource() }, ripple(), onLongClick = { menu = true }) {
-            if (on) Playback.toggle() else { Playback.player.seekToDefaultPosition(i); Playback.player.play() }
+            if (on) Playback.toggle() else { Playback.player.seekToDefaultPosition(i); Playback.resume() }
         }.padding(start = 20.dp, end = 12.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {

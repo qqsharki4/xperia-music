@@ -32,6 +32,12 @@ object Demo {
         return TdApi.File(1, f.length(), f.length(), TdApi.LocalFile(f.path, true, true, false, true, 0, f.length(), f.length()), TdApi.RemoteFile("", "", false, true, 0))
     }
 
+    /** Изображает другое приложение, которое на время забрало звук. */
+    fun stealSound() {
+        App.instance.getSystemService(android.media.AudioManager::class.java)
+            .requestAudioFocus(android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setOnAudioFocusChangeListener {}.build())
+    }
+
     fun init() {
         val file = File(App.instance.filesDir, "demo.json")
         if (!file.exists()) return
@@ -41,7 +47,7 @@ object Demo {
         val tracks = List(a.length()) { Track.fromJson(a.getJSONObject(it)) }
         Library.showDemo(tracks)
         if (screen == "scan") icu.xperia.music.data.Shelf.demoScan(tracks)
-        if (screen == "play" || screen == "flow") return // настоящее воспроизведение, его запускает Home
+        if (screen == "play" || screen == "flow" || screen == "focus") return // настоящее воспроизведение, его запускает Home
         Playback.demoPosition = 83_000
         Playback.state.value = PlayerState(track = tracks[1], index = 1, queue = tracks, playing = true)
     }
