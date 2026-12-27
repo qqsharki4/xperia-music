@@ -346,13 +346,12 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val open = LocalOpen.current
     var mode by rememberSaveable { mutableIntStateOf(Prefs.stage) }
-    // Что было открыто, запоминается до следующего раза. Жест «назад» сюда не пишет: им сворачивают плеер
+    // Что было открыто, запоминается до следующего раза. Жест «назад» просто сворачивает плеер
     fun select(to: Int) { mode = to; Prefs.stage = to }
     var settings by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     var sources by remember { mutableStateOf(false) }
     var rate by remember { mutableFloatStateOf(0f) } // идёт перемотка удержанием
-    val stageBack = rememberBack(mode != COVER) { mode = COVER }
     val glow by Prefs.glow.collectAsState()
     val pull = PlayerSheet.pull
     val lists by Shelf.playlists.collectAsState()
@@ -459,7 +458,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
 
         // Текст и очередь появляются на месте обложки, а она уезжает к названию
         val stage = Modifier.at(0f, g.stageTop).size(x(g.stageWidth), x((g.stageBottom - g.stageTop).coerceAtLeast(64 * density.density)))
-        fun Modifier.panel(shown: () -> Float) = follow(stageBack).graphicsLayer {
+        fun Modifier.panel(shown: () -> Float) = graphicsLayer {
             val t = m.value.coerceIn(0f, 1f)
             alpha = shown().coerceIn(0f, 1f) * t * t * (3 - 2 * t)
             translationY = (1 - shown()) * 16.dp.toPx()
