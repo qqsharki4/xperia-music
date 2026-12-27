@@ -43,7 +43,7 @@ adb shell "rm -f $D/shared_prefs/plugins.xml $D/databases/*; mkdir -p $D/databas
 sed 's/"name":"","target":0,"chats":\[\]/"name":"Ник","target":1,"chats":[{"id":1,"title":"Моя музыка"},{"id":2,"title":"Для дороги"}]/' settings.xml > s2.xml
 adb push s2.xml $D/shared_prefs/settings.xml >/dev/null
 adb push demo.json $D/files/demo.json >/dev/null; adb push history.db $D/databases/history.db >/dev/null
-adb push shelf.db $D/databases/shelf.db >/dev/null; adb push u1.json $D/files/lyrics/u1.json >/dev/null
+adb push shelf.db $D/databases/shelf.db >/dev/null; adb push u1.json $D/files/lyrics/u1.v2.json >/dev/null
 for theme in yes no; do
   adb shell cmd uimode night $theme >/dev/null
   for s in 0 1 2 3 player queue lyrics albums playlists artists "layer:album/плёнка|лето в осаке" layer:playlist/2 "layer:artist/Лето в Осаке" layer:fill/3 layer:history proxy plugins; do

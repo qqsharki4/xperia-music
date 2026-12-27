@@ -51,4 +51,9 @@ for i, album in {0: "Депо", 9: "Депо", 1: "Плёнка", 7: "Плёнк
 shelf.commit()
 WORDS = ["Мы сняли лето на плёнку", "и спрятали в стол", "Там белый катер и чайки", "и ветер солёный и злой", "Щёлкни ещё раз на память", "пока не погас горизонт",
          "Полароид помнит нас", "лучше, чем помним мы", "Полароид, ещё один раз", "до самой зимы"]
-json.dump({"syncedLyrics": "\n".join("[%02d:%02d.00] %s" % (s // 60, s % 60, w) for s, w in zip(range(50, 200, 6), WORDS)), "plainLyrics": "", "instrumental": False}, open(sys.argv[4], "w"), ensure_ascii=False)
+lines = []
+for t, w in zip(range(50000, 200000, 6000), WORDS):
+    parts = w.split(); step = 4800 // len(parts)
+    lines.append({"t": t, "p": False, "w": [[p + (" " if k < len(parts) - 1 else ""), t + k * step, t + (k + 1) * step] for k, p in enumerate(parts)]})
+lines.append({"t": 110000, "p": True, "w": [["●  ", 110000, 113000], ["●  ", 113000, 116000], ["●", 116000, 119000]]})
+json.dump({"lines": lines, "plain": "", "instrumental": False, "exact": True, "source": "демо"}, open(sys.argv[4], "w"), ensure_ascii=False)

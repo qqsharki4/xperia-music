@@ -1,6 +1,5 @@
 package icu.xperia.music
 
-import icu.xperia.music.data.Lyrics
 import icu.xperia.music.data.TagReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -51,17 +50,5 @@ class ParsersTest {
             TagReader.read(b)
         }
         assertNull(TagReader.read(ByteArray(0)))
-    }
-
-    @Test fun lrc() {
-        val lines = Lyrics.parseLrc("[ar:Кино]\n[00:12.5] Раз\n[00:05.25][01:02.123] Припев\nбез времени\n[00:20] ")
-        assertEquals(listOf(5250L, 12500L, 20000L, 62123L), lines.map { it.atMs })
-        assertEquals("Припев", lines.last().text)
-    }
-
-    @Test fun cleanTitle() {
-        assertEquals("Get Lucky", Lyrics.clean("Get Lucky (feat. Pharrell Williams) [Official Audio]"))
-        assertEquals("Песня", Lyrics.clean("Песня prod. кто-то"))
-        assertEquals("(Скобки)", Lyrics.clean("(Скобки)"))
     }
 }
