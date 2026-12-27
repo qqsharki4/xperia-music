@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -35,6 +36,8 @@ class PlaybackService : MediaSessionService() {
     /** Кнопка «играть» в шторке и на наушниках тоже забирает звук обратно у другого приложения. */
     private val controlled = object : ForwardingPlayer(Playback.player) {
         override fun play() = Playback.resume()
+        override fun getDuration(): Long = super.getDuration().takeIf { it > 0 }
+            ?: (Playback.state.value.track?.durationSec ?: 0).takeIf { it > 0 }?.let { it * 1000L } ?: C.TIME_UNSET
         override fun setPlayWhenReady(on: Boolean) { if (on) Playback.resume() else super.setPlayWhenReady(false) }
     }
 

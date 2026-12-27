@@ -13,13 +13,19 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
 import icu.xperia.music.App
 import icu.xperia.music.data.AlbumTag
 import icu.xperia.music.data.Shelf
 import icu.xperia.music.data.Track
+import icu.xperia.music.tg.Library
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class PlayerState(
     val track: Track? = null,
@@ -41,7 +47,7 @@ object Playback {
 
     val player: ExoPlayer by lazy {
         ExoPlayer.Builder(App.instance, Rhythm.Factory(App.instance))
-            .setMediaSourceFactory(DefaultMediaSourceFactory(TdDataSource.Factory()))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(TdDataSource.Factory(), DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true
             )
@@ -78,6 +84,7 @@ object Playback {
                     error = if (player.playerError == null) null else it.error,
                 )
             }
+            measure()
         }
 
         /** Альбом из тегов играющего файла запоминаем: так полка пополняется сама. */
@@ -89,6 +96,37 @@ object Playback {
 
         override fun onPlayerError(error: PlaybackException) {
             state.update { it.copy(error = error.cause?.message ?: error.message) }
+        }
+    }
+
+    private var measuring: Job? = null
+    private var measured: String? = null
+
+    /** У трека не указана длина: берём её у плеера, а если и он не знает, меряем файл, когда тот скачается. */
+    private fun measure() {
+        val t = player.currentMediaItem?.track
+        if (measured == t?.key) return
+        measuring?.cancel()
+        measured = t?.key
+        if (t == null || t.durationSec > 0) return
+        measuring = App.scope.launch(Dispatchers.Main) {
+            var tries = 0
+            while (tries < 3) {
+                delay(1000)
+                var ms = player.duration
+                if (ms <= 0) {
+                    val path = TrackFiles.downloaded(t) ?: continue
+                    ms = withContext(Dispatchers.IO) { Lengths.measure(path) }
+                    tries++
+                }
+                if (ms <= 0) continue
+                val known = t.copy(durationSec = (ms / 1000).toInt().coerceAtLeast(1))
+                Lengths.save(t.uniqueId, known.durationSec)
+                Library.measured(known)
+                // Адрес у трека тот же, поэтому музыка не прерывается, меняется только подпись
+                for (i in 0 until player.mediaItemCount) if (player.getMediaItemAt(i).track?.key == t.key) player.replaceMediaItem(i, item(known))
+                break
+            }
         }
     }
 

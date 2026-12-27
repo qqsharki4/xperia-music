@@ -1,6 +1,7 @@
 package icu.xperia.music.data
 
 import android.util.Base64
+import icu.xperia.music.player.Lengths
 import org.drinkless.tdlib.TdApi
 import org.json.JSONObject
 
@@ -28,7 +29,7 @@ data class Track(
 
     companion object {
         fun fromJson(o: JSONObject) = Track(
-            o.getInt("i"), o.getLong("c"), o.getLong("m"), o.getString("t"), o.getString("a"), o.getInt("d"),
+            o.getInt("i"), o.getLong("c"), o.getLong("m"), o.getString("t"), o.getString("a"), o.getInt("d").takeIf { it > 0 } ?: Lengths.known(o.getString("u")),
             o.getString("r"), o.getString("u"), o.optString("p"), o.optString("h"), o.optLong("s"), o.optInt("w"),
         )
 
@@ -39,7 +40,7 @@ data class Track(
                 account, chatId, messageId,
                 title = audio.title.orEmpty().ifBlank { name.ifBlank { "Без названия" } },
                 artist = audio.performer.orEmpty().ifBlank { "Неизвестный исполнитель" },
-                durationSec = audio.duration,
+                durationSec = audio.duration.takeIf { it > 0 } ?: Lengths.known(file.remote.uniqueId.orEmpty()),
                 remoteId = file.remote.id.orEmpty(),
                 uniqueId = file.remote.uniqueId.orEmpty().ifEmpty { "f${file.id}" },
                 mini = audio.albumCoverMinithumbnail?.data?.let { Base64.encodeToString(it, Base64.NO_WRAP) }.orEmpty(),

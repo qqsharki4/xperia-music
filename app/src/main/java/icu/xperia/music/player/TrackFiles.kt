@@ -36,6 +36,15 @@ object TrackFiles {
         }.getOrNull()
     }
 
+    /** Путь к файлу, если он уже скачан целиком. */
+    suspend fun downloaded(track: Track): String? {
+        val file = Demo.file() ?: runCatching {
+            val td = Accounts.clientOrNull(track.account)
+            fileIds[track.key]?.let { id -> td?.files?.get(id) ?: td?.send(TdApi.GetFile(id)) }
+        }.getOrNull()
+        return file?.local?.takeIf { it.isDownloadingCompleted }?.path?.ifEmpty { null }
+    }
+
     suspend fun resolve(key: String): Pair<TdClient, TdApi.File> {
         Demo.file()?.let { return Accounts.client(0) to it }
         val parts = key.split('/', limit = 3)

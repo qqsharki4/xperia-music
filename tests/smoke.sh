@@ -182,5 +182,24 @@ adb shell input motionevent DOWN 540 500; for y in 600 800 1000; do adb shell in
 adb shell input motionevent UP 540 1000; sleep 2; adb exec-out screencap -p > out/live_closed.png
 adb shell pidof $P >/dev/null || fail "процесс умер"; adb shell "test -e $D/files/crash.txt" && fail "crash.txt"
 
+if [ $PART != screens ]; then
+# Длина не указана ни в Telegram, ни в файле (tests/nolength.m4a, 40 секунд): её надо измерить, показать и запомнить
+python3 -c "
+import json
+t=json.load(open('demo.json'))
+for x in t: x['d']=0
+json.dump(t,open('demo0.json','w'),ensure_ascii=False)"
+adb shell am force-stop $P
+adb push demo0.json $D/files/demo.json >/dev/null; adb push tests/nolength.m4a $D/files/demo.wav >/dev/null
+adb shell "echo play > $D/files/demo_screen.txt; chown -R $U:$U $D/files; restorecon -RF $D"
+launch 10
+[ "$(playing)" = state=PLAYING ] || fail "файл без длины не играет"
+adb shell cat $D/shared_prefs/lengths.xml | tee out/lengths.xml | grep -qE 'value="(39|40)"' || fail "длина трека не измерена"
+adb shell input tap 300 1630; sleep 3; adb exec-out screencap -p > out/length_player.png
+adb shell input keyevent BACK; sleep 1; adb shell input swipe 540 1450 540 700 500; sleep 2; adb exec-out screencap -p > out/length_list.png
+adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/length.xml; grep -qE '· 0:(39|40)' out/length.xml || fail "в списке нет измеренной длины"
+adb shell pidof $P >/dev/null || fail "процесс умер"
+fi
+
 adb logcat -d > out/logcat.txt
 echo "SMOKE OK $PART"

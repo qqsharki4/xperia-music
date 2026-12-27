@@ -139,6 +139,14 @@ object Library {
         App.scope.launch { writeCache(track.account, track.chatId) }
     }
 
+    /** Стала известна длина трека. */
+    fun measured(track: Track) {
+        val list = byChat.value[track.chatId] ?: return
+        if (list.none { it.uniqueId == track.uniqueId && it.durationSec == 0 }) return
+        byChat.update { m -> m + (track.chatId to m[track.chatId].orEmpty().map { if (it.uniqueId == track.uniqueId && it.durationSec == 0) it.copy(durationSec = track.durationSec) else it }) }
+        if (!Demo.on) App.scope.launch { writeCache(track.account, track.chatId) }
+    }
+
     fun delete(track: Track) {
         Accounts.clientOrNull(track.account)?.post(TdApi.DeleteMessages(track.chatId, longArrayOf(track.messageId), true))
     }

@@ -32,7 +32,7 @@ sealed interface PlayEvent {
 object PlayTracker : Player.Listener {
     val listeners = CopyOnWriteArrayList<(PlayEvent) -> Unit>()
 
-    private class Session(val track: Track) {
+    private class Session(var track: Track) {
         val startedAt = System.currentTimeMillis()
         var listened = 0L
         var counted = false
@@ -110,6 +110,8 @@ object PlayTracker : Player.Listener {
         val now = SystemClock.elapsedRealtime()
         s.listened += now - lastTick
         lastTick = if (player.isPlaying) now else 0
+        // Длину могли узнать уже по ходу песни
+        if (s.track.durationSec == 0) player.currentMediaItem?.track?.let { if (it.key == s.track.key) s.track = it }
         val duration = s.track.durationSec * 1000L
         val threshold = if (duration > 0) minOf(duration / 2, 240_000) else 240_000
         if (!s.counted && s.listened >= threshold && s.listened >= 15_000) {
