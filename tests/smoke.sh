@@ -260,6 +260,13 @@ adb shell cat $D/shared_prefs/lengths.xml | tee out/lengths.xml | grep -qE 'valu
 adb shell input tap 300 1630; sleep 3; adb exec-out screencap -p > out/length_player.png
 adb shell input keyevent BACK; sleep 1; adb shell input swipe 540 1450 540 700 500; sleep 2; adb exec-out screencap -p > out/length_list.png
 adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/length.xml; grep -qE '· 0:(39|40)' out/length.xml || fail "в списке нет измеренной длины"
+# История: повторы склеены и раскрываются, день выбирается в календаре
+adb shell am force-stop $P; adb shell "echo layer:history > $D/files/demo_screen.txt; chown -R $U:$U $D/files; restorecon -RF $D"
+launch 5; adb exec-out screencap -p > out/history.png
+tap '×3[0-9]' history; sleep 2; adb exec-out screencap -p > out/history_open.png; seen 'text="Включить"' || fail "повторы в истории не раскрылись"
+tap Вчера history2; sleep 2; adb exec-out screencap -p > out/history_day.png; seen 'Вчера · ' || fail "фильтр «Вчера» пустой"
+tap 'Сегодня' history3; sleep 1; adb shell input swipe 900 400 200 400 300; sleep 1; tap 'Выбрать день' history4; sleep 2; adb exec-out screencap -p > out/history_pick.png
+tap Показать history5; sleep 2; adb exec-out screencap -p > out/history_picked.png
 adb shell pidof $P >/dev/null || fail "процесс умер"
 fi
 

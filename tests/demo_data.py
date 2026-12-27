@@ -32,9 +32,11 @@ db.execute("CREATE TABLE plays(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT 
 db.execute("CREATE INDEX plays_started ON plays(started_at)"); db.execute("PRAGMA user_version=1")
 now = int(time.time() * 1000)
 for day in range(40):
-    for _ in range(random.randint(3, 22)):
+    for _ in range(random.randint(3, 5 if day == 0 else 22)):
         t, a = random.choice(NAMES[: random.randint(2, 12)])
         db.execute("INSERT INTO plays(title,artist,duration,started_at,listened_ms,counted) VALUES(?,?,?,?,?,1)", (t, a, 200, now - day * 86400000 - random.randint(0, 3000000), 200000))
+for i in range(30):  # один трек на повторе
+    db.execute("INSERT INTO plays(title,artist,duration,started_at,listened_ms,counted) VALUES(?,?,?,?,?,1)", (*NAMES[1], 200, now - 9000000 + i * 200000, 200000))
 db.commit()
 
 shelf = sqlite3.connect(sys.argv[3])

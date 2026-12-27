@@ -1,5 +1,21 @@
 package icu.xperia.music.ui
 
+import icu.xperia.music.data.searchTerms
+import icu.xperia.music.data.matches
+import icu.xperia.music.data.Run
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.animation.animateContentSize
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.concurrent.ConcurrentHashMap
@@ -17,7 +33,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.SyncAlt
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -231,35 +246,118 @@ fun StatsScreen() {
     }
 }
 
-/** Все прослушивания по дням. */
+private class HistoryDay(val day: LocalDate, val runs: List<Run>, val count: Int, val ms: Long)
+private class HistoryPage(val days: List<HistoryDay>, val count: Int, val ms: Long)
+
+private fun clock(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZONE).format(DateTimeFormatter.ofPattern("HH:mm"))
+
+/** Все прослушивания по дням. Повторы подряд склеены в одну строку и раскрываются по нажатию. */
 @Composable
 fun HistoryScreen(onBack: () -> Unit) {
-    val state by Playback.state.collectAsState()
+    val track by remember { Playback.state.map { it.track?.key }.distinctUntilChanged() }.collectAsState(null)
+    val changes by History.changes.collectAsState()
     val library by Library.tracks.collectAsState()
     val byName = remember(library) { library.associateBy { it.artist to it.title } }
-    val days by produceState<List<Pair<LocalDate, List<Play>>>>(emptyList(), state.track?.key) {
+    var span by rememberSaveable { mutableIntStateOf(0) } // 0 всё, 1 сегодня, 2 вчера, 3 неделя, 4 месяц, 5 выбранный день
+    var chosen by rememberSaveable { mutableLongStateOf(0L) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var choosing by remember { mutableStateOf(false) }
+    val opened = remember { mutableStateListOf<Long>() }
+    val all by produceState<List<Pair<LocalDate, List<Play>>>?>(null, track, changes) {
         value = withContext(Dispatchers.IO) { History.since(0).asReversed().groupBy { it.day() }.toList() }
     }
     val today = LocalDate.now()
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = LocalBottom.current + 24.dp)) {
-        item {
-            Row(Modifier.padding(16.dp, 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Round(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", false, onBack)
-                Text("История", style = MaterialTheme.typography.headlineMedium)
+    val page by produceState<HistoryPage?>(null, all, span, chosen, query, today) {
+        val source = all ?: return@produceState
+        value = withContext(Dispatchers.Default) {
+            val terms = searchTerms(query)
+            val days = source.filter { (day, _) ->
+                when (span) {
+                    1 -> day == today
+                    2 -> day == today.minusDays(1)
+                    3 -> day >= today.minusDays(6)
+                    4 -> day >= today.minusDays(29)
+                    5 -> day.toEpochDay() == chosen
+                    else -> true
+                }
+            }.mapNotNull { (day, plays) ->
+                val fit = if (terms.isEmpty()) plays else plays.filter { matches(it.title, terms).isNotEmpty() || matches(it.artist, terms).isNotEmpty() }
+                if (fit.isEmpty()) null else HistoryDay(day, Run.of(fit), fit.size, fit.sumOf { it.listenedMs })
             }
+            HistoryPage(days, days.sumOf { it.count }, days.sumOf { it.ms })
         }
-        days.forEach { (day, list) ->
-            item(key = day.toString()) {
-                Heading((when (day) { today -> "Сегодня"; today.minusDays(1) -> "Вчера"; else -> day.pretty() }) + " · " + hours(list.sumOf { it.listenedMs }))
+    }
+    val list = rememberLazyListState()
+    var shown by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(span, chosen, query) { val now = "$span $chosen $query"; if (shown.isNotEmpty() && shown != now) list.scrollToItem(0); shown = now }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+        Header("История", onBack)
+        SearchField(query, "Трек или исполнитель", Modifier.padding(horizontal = 16.dp)) { query = it }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(6.dp)) {
+            listOf("Всё", "Сегодня", "Вчера", "Неделя", "Месяц").forEachIndexed { i, name -> Pill(name, span == i) { span = i } }
+            Pill(if (span == 5) LocalDate.ofEpochDay(chosen).pretty() else "Выбрать день", span == 5) { choosing = true }
+        }
+        val p = page ?: return@Column
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = LocalBottom.current + 24.dp)) {
+            if (p.days.isEmpty()) item(key = "empty") { Message("Ничего не нашлось", if (query.isNotBlank()) "Попробуй написать иначе или выбрать другие дни" else "В эти дни музыка не играла", Modifier.fillParentMaxHeight(0.6f)) }
+            else if (p.days.size > 1) item(key = "sum") {
+                Text("${plural(p.count, "прослушивание", "прослушивания", "прослушиваний")} · ${hours(p.ms)}", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            itemsIndexed(list, key = { _, p -> p.id }) { i, p ->
-                val t = byName[p.artist to p.title]
-                val at = if (!p.timed) "из файла" else Instant.ofEpochMilli(p.startedAt).atZone(ZONE).format(DateTimeFormatter.ofPattern("HH:mm"))
-                GroupRow(i, list.size, p.title, "${p.artist} · $at" + if (p.counted) "" else " · не дослушано", onClick = { t?.let { Playback.tap(listOf(it), 0) } },
-                    leading = { if (t != null) Cover(t, RoundedCornerShape(16.dp), Modifier.size(48.dp)) else Badge(Icons.Rounded.MusicNote, RoundedCornerShape(16.dp), size = 48.dp) })
+            p.days.forEach { d ->
+                item(key = d.day.toString()) {
+                    Heading((when (d.day) { today -> "Сегодня"; today.minusDays(1) -> "Вчера"; else -> d.day.pretty() }) + " · " + hours(d.ms))
+                }
+                itemsIndexed(d.runs, key = { _, r -> r.first.id }) { i, r -> RunRow(r, i, d.runs.size, byName[r.last.artist to r.last.title], r.first.id in opened) { if (!opened.remove(r.first.id)) opened += r.first.id } }
             }
         }
     }
+    if (choosing) DayPicker(all.orEmpty().mapTo(HashSet()) { it.first.toEpochDay() }, if (span == 5) chosen else null, { choosing = false }) { chosen = it; span = 5 }
+}
+
+@Composable
+private fun RunRow(r: Run, i: Int, count: Int, t: Track?, open: Boolean, onToggle: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val many = r.plays.size > 1
+    val at = when {
+        !r.last.timed -> "из файла"
+        many -> "${clock(r.first.startedAt)}–${clock(r.endedAt)}"
+        else -> clock(r.last.startedAt)
+    }
+    val tail = if (many) " · " + hours(r.listenedMs) else if (r.last.counted) "" else " · не дослушано"
+    Column(Modifier.animateContentSize()) {
+        GroupRow(i, count, r.last.title, "${r.last.artist} · $at$tail", onClick = { if (many) onToggle() else t?.let { Playback.tap(listOf(it), 0) } },
+            leading = { if (t != null) Cover(t, RoundedCornerShape(16.dp), Modifier.size(48.dp)) else Badge(Icons.Rounded.MusicNote, RoundedCornerShape(16.dp), size = 48.dp) },
+            trailing = if (!many) null else { {
+                Row(Modifier.padding(end = 10.dp).clip(CircleShape).background(c.secondaryContainer).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("×${r.plays.size}", style = MaterialTheme.typography.labelLarge, color = c.onSecondaryContainer)
+                    Icon(if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, if (open) "Свернуть" else "Развернуть", Modifier.size(20.dp), c.onSecondaryContainer)
+                }
+            } })
+        if (many && open) Column(Modifier.padding(start = 90.dp, end = 32.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
+            if (t != null) Text("Включить", Modifier.clip(CircleShape).clickable { Playback.tap(listOf(t), 0) }.background(c.primary).padding(horizontal = 16.dp, vertical = 8.dp), color = c.onPrimary, style = MaterialTheme.typography.labelLarge)
+            r.plays.forEach { p ->
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                    Text(if (p.timed) clock(p.startedAt) else "из файла", style = MaterialTheme.typography.bodyMedium)
+                    Text(time(p.listenedMs) + if (p.counted) "" else " · не дослушано", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** Календарь. Выбрать можно только дни, когда играла музыка. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DayPicker(days: Set<Long>, now: Long?, onClose: () -> Unit, onPick: (Long) -> Unit) {
+    val day = 86_400_000L
+    val years = (days.minOrNull() ?: LocalDate.now().toEpochDay()).let { LocalDate.ofEpochDay(it).year }..LocalDate.now().year
+    val state = rememberDatePickerState(initialSelectedDateMillis = (now ?: days.maxOrNull())?.let { it * day }, yearRange = years, selectableDates = object : SelectableDates {
+        override fun isSelectableDate(utcTimeMillis: Long) = Math.floorDiv(utcTimeMillis, day) in days
+        override fun isSelectableYear(year: Int) = year in years
+    })
+    DatePickerDialog(onClose, { TextButton({ state.selectedDateMillis?.let { onPick(Math.floorDiv(it, day)) }; onClose() }, enabled = state.selectedDateMillis != null) { Text("Показать") } },
+        dismissButton = { TextButton(onClose) { Text("Отмена") } }) { DatePicker(state, title = null, showModeToggle = false) }
 }
 
 @Composable
