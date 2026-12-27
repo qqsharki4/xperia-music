@@ -1,5 +1,16 @@
 package icu.xperia.music.ui
 
+import icu.xperia.music.data.searchTerms
+import icu.xperia.music.data.matches
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import android.graphics.BitmapShader
@@ -358,6 +369,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
     var settings by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     var sources by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) } // поле поиска активно
     var rate by remember { mutableFloatStateOf(0f) } // идёт перемотка удержанием
     val glow by Prefs.glow.collectAsState()
     val pull = PlayerSheet.pull
@@ -389,6 +401,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
             shade.zone = { at ->
                 when {
                     g.typing -> if (at.y < g.headerBottom) Shade.Zone.FREE else Shade.Zone.NONE
+                    mode == QUEUE && searching && at.y in g.stageTop..g.stageBottom && at.x < g.stageWidth -> Shade.Zone.NONE // список только листается
                     mode != COVER && at.y in g.stageTop..g.stageBottom && at.x < g.stageWidth -> Shade.Zone.SHARED
                     abs(at.y - g.line) <= 24 * density.density && at.x >= g.left - 20 * density.density -> Shade.Zone.NONE
                     else -> Shade.Zone.FREE
@@ -480,7 +493,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
             translationY = (1 - shown()) * 16.dp.toPx()
         }
         if (mode == LYRICS || showWords) Box(stage.nestedScroll(shade.scroll).panel { words.value }) { LyricsPane(track, clock, c) { sources = true } }
-        if (mode == QUEUE || showList) Box(stage.nestedScroll(shade.scroll).panel { list.value }) { Queue(state, c) }
+        if (mode == QUEUE || showList) Box(stage.nestedScroll(shade.scroll).panel { list.value }) { Queue(state, c, mode == QUEUE) { searching = it } }
 
         if (!g.typing) {
             // Название сдвигается вправо, когда обложка встаёт рядом
@@ -634,21 +647,26 @@ private fun Times(clock: PlayClock, c: PlayerColors, modifier: Modifier) {
 
 // ---------- Очередь ----------
 
+/** Поиск ведёт себя как в exteraGram: нажатый трек включается, а запрос и найденное остаются, пока их не сотрут. */
 @Composable
-private fun Queue(state: PlayerState, c: PlayerColors) = Column(Modifier.fillMaxSize()) {
+private fun Queue(state: PlayerState, c: PlayerColors, active: Boolean, onSearch: (Boolean) -> Unit) = Column(Modifier.fillMaxSize()) {
     var query by remember { mutableStateOf("") }
-    val words = query.trim()
+    var sought by remember { mutableStateOf("") } // по чему отобран список
+    var focused by remember { mutableStateOf(false) }
+    val list = rememberLazyListState((state.index - 2).coerceAtLeast(0))
+    val terms = remember(sought) { searchTerms(sought) }
     val library by Library.tracks.collectAsState()
     // Ищем во всём плейлисте, а не только в том, что осталось в очереди. Одиночный трек ищет по всей музыке
     val source = remember(state.source, library) { if (state.source.size > 1) state.source else library.distinctBy { it.uniqueId } }
-    val rows = remember(state.queue, source, words) {
-        if (words.isEmpty()) state.queue.withIndex().toList()
+    val rows = remember(state.queue, source, terms) {
+        if (terms.isEmpty()) state.queue.withIndex().toList()
         else {
             val places = HashMap<String, Int>()
             state.queue.forEachIndexed { i, t -> places.putIfAbsent(t.key, i) }
-            (source + state.queue).distinctBy { it.key }.filter { it.title.contains(words, true) || it.artist.contains(words, true) }.map { IndexedValue(places[it.key] ?: -1, it) }
+            (source + state.queue).distinctBy { it.key }.filter { matches(it.title, terms).isNotEmpty() || matches(it.artist, terms).isNotEmpty() }.map { IndexedValue(places[it.key] ?: -1, it) }
         }
     }
+    val keys = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         val look = rememberVectorPainter(Icons.Rounded.Search)
@@ -656,39 +674,57 @@ private fun Queue(state: PlayerState, c: PlayerColors) = Column(Modifier.fillMax
             Box(Modifier.size(40.dp).drawBehind { icon(look, 20.dp.toPx(), c.second) })
             Box(Modifier.weight(1f), Alignment.CenterStart) {
                 if (query.isEmpty()) Line("Поиск по плейлисту", plain(15, 400)) { c.second }
-                BasicTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, textStyle = plain(15, 400).copy(color = c.to.text),
+                BasicTextField(query, { query = it }, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }, singleLine = true, textStyle = plain(15, 400).copy(color = c.to.text),
                     cursorBrush = SolidColor(c.to.accent), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search))
             }
             if (query.isNotEmpty()) Key(Icons.Rounded.Close, "Очистить", c, Modifier.padding(horizontal = 4.dp), 32.dp, 18.dp, 10.dp) { query = "" }
         }
         Key(Glyphs.order, "Обратный порядок", c, corner = 8.dp) { Playback.reverse() }
     }
-    val list = rememberLazyListState((state.index - 2).coerceAtLeast(0))
-    var found by remember { mutableStateOf(false) }
-    LaunchedEffect(found, state.index) { if (found) { list.scrollToItem((state.index - 2).coerceAtLeast(0)); delay(500); found = false } }
-    if (rows.isEmpty()) Line("Ничего не нашлось", plain(14, 400, TextAlign.Center), Modifier.fillMaxWidth().padding(top = 22.dp)) { c.second }
-    LazyColumn(Modifier.padding(top = 8.dp).fillMaxSize().fadeEdges(16.dp, { if (list.canScrollBackward) 1f else 0f }, { if (list.canScrollForward) 1f else 0f }), list) {
-        items(rows, { (i, t) -> "$i ${t.key}" }) { (i, t) ->
-            QueueRow(state, i, t, c, if (words.isEmpty()) null else { ->
-                // Нашли и включили: дальше снова видна вся очередь с этого места
-                Playback.jump(t, source)
-                query = ""
-                focus.clearFocus()
-                found = true
-            })
+    LaunchedEffect(query) {
+        if (query.isBlank()) {
+            // Список остаётся на той же строке по счёту, а не бежит за найденным треком
+            if (sought.isNotEmpty()) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+            sought = ""
+        } else if (query.trim() != sought) {
+            delay(300)
+            list.requestScrollToItem(0)
+            sought = query.trim()
         }
+    }
+    fun leave() { query = ""; focus.clearFocus() }
+    LaunchedEffect(active) { if (!active) leave() }
+    LaunchedEffect(focused) { onSearch(focused) }
+    DisposableEffect(Unit) { onDispose { onSearch(false) } }
+    // Пока поле активно, «назад» заканчивает поиск, а не закрывает плеер
+    BackHandler(focused) { leave() }
+    // Потянули список: клавиатура уходит, запрос остаётся
+    LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start) keys?.hide() } }
+    if (rows.isEmpty() && terms.isNotEmpty()) Line("Ничего не нашлось: $sought", plain(14, 400, TextAlign.Center), Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp)) { c.second }
+    LazyColumn(Modifier.padding(top = 8.dp).fillMaxSize().fadeEdges(16.dp, { if (list.canScrollBackward) 1f else 0f }, { if (list.canScrollForward) 1f else 0f }), list) {
+        items(rows, { (i, t) -> "$i ${t.key}" }) { (i, t) -> QueueRow(state, i, t, c, terms) { Playback.jump(t, source) } }
     }
 }
 
+/** Строка, где совпавшее с запросом выделено цветом. */
 @Composable
-private fun QueueRow(state: PlayerState, i: Int, t: Track, c: PlayerColors, pick: (() -> Unit)? = null) {
-    val on = i == state.index
+private fun Marked(text: String, terms: List<String>, style: TextStyle, c: PlayerColors, modifier: Modifier = Modifier, color: () -> Color) {
+    val hits = remember(text, terms) { matches(text, terms) }
+    if (hits.isEmpty()) return Line(text, style, modifier, color)
+    val accent = c.to.accent
+    val marked = remember(text, hits, accent) { AnnotatedString(text, spanStyles = hits.map { AnnotatedString.Range(SpanStyle(accent), it.first, it.last + 1) }) }
+    BasicText(marked, modifier, style, overflow = TextOverflow.Ellipsis, maxLines = 1, color = { color() })
+}
+
+@Composable
+private fun QueueRow(state: PlayerState, i: Int, t: Track, c: PlayerColors, terms: List<String>, pick: () -> Unit) {
+    val on = if (terms.isEmpty()) i == state.index else t.key == state.track?.key
     val shape = glide(if (on) 1f else 0f, quick(), "current")
     var menu by remember { mutableStateOf(false) }
     val glyph = rememberVectorPainter(if (on && state.active) Icons.Rounded.Pause else Icons.Rounded.PlayArrow)
     Row(
         Modifier.fillMaxWidth().height(56.dp).combinedClickable(remember { MutableInteractionSource() }, ripple(), onLongClick = { menu = true }) {
-            if (pick != null) pick() else if (on) Playback.toggle() else { Playback.player.seekToDefaultPosition(i); Playback.resume() }
+            if (on) Playback.toggle() else if (terms.isNotEmpty()) pick() else { Playback.player.seekToDefaultPosition(i); Playback.resume() }
         }.padding(start = 20.dp, end = 12.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
@@ -704,8 +740,8 @@ private fun QueueRow(state: PlayerState, i: Int, t: Track, c: PlayerColors, pick
             icon(glyph, 24.dp.toPx(), if (art == null) c.onTonal else Color.White)
         }
         Column(Modifier.weight(1f)) {
-            Line(t.title, plain(15, 600)) { c.text }
-            Line(t.artist, plain(13, 400), Modifier.padding(top = 2.dp)) { c.second }
+            Marked(t.title, terms, plain(15, 600), c) { c.text }
+            Marked(t.artist, terms, plain(13, 400), c, Modifier.padding(top = 2.dp)) { c.second }
         }
         Box {
             Key(Glyphs.more, "Действия", c, tint = { it.second }) { menu = true }

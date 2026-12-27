@@ -203,7 +203,8 @@ adb shell input tap 1000 140; sleep 2; adb exec-out screencap -p > out/live_menu
 adb shell input tap 800 1104; sleep 12; adb exec-out screencap -p > out/live_sources.png; adb shell input keyevent BACK; sleep 2
 adb shell input tap 945 1827; sleep 2; adb exec-out screencap -p > out/live_queue.png
 adb shell input tap 400 300; sleep 3; adb exec-out screencap -p > out/live_find.png; adb shell input keyevent BACK; sleep 1
-# Первое «назад» убрало клавиатуру, второе сворачивает плеер, а не открывает обложку
+# Первое «назад» убрало клавиатуру, второе закончило поиск, третье сворачивает плеер, а не открывает обложку
+adb shell input keyevent BACK; sleep 1
 adb shell input keyevent BACK; sleep 2; adb exec-out screencap -p > out/live_back.png
 adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'Найти в моей музыке' || fail "жест назад не свернул плеер"
 adb shell input tap 300 1630; sleep 3; adb exec-out screencap -p > out/live_again.png
@@ -229,6 +230,11 @@ if [ $PART != screens ]; then
 adb shell input tap 300 1630; sleep 3; adb shell input tap 945 1827; sleep 2; adb shell input tap 400 300; sleep 2; adb shell input text tidal; sleep 2; adb exec-out screencap -p > out/find_typed.png
 tap Tidal find; sleep 3; adb exec-out screencap -p > out/find_done.png
 [ "$(title)" = Tidal ] || fail "найденный в плеере трек не включился: $(title)"
+# Как в етг: запрос после нажатия остаётся, «назад» убирает клавиатуру, следующее стирает запрос
+seen() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/seen.xml; grep -q "$1" out/seen.xml; }
+seen 'text="tidal"' || fail "запрос в плеере стёрся после нажатия на трек"
+adb shell input keyevent BACK; sleep 2; adb exec-out screencap -p > out/find_kept.png; seen 'text="tidal"' || fail "запрос стёрся вместе с клавиатурой"
+adb shell input keyevent BACK; sleep 2; adb exec-out screencap -p > out/find_left.png; seen 'Поиск по плейлисту' || fail "«назад» не закончило поиск"
 adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'Трек 12 из 12' || fail "после поиска в плеере очередь обрезалась"
 # Сердечко ставится сразу, а снимается только после подтверждения
 heart() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/heart.xml
