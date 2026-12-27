@@ -345,6 +345,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
     var mode by rememberSaveable { mutableIntStateOf(when (Demo.screen) { "queue" -> QUEUE; "lyrics", "flow" -> LYRICS; else -> COVER }) }
     var settings by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
+    var sources by remember { mutableStateOf(false) }
     var rate by remember { mutableFloatStateOf(0f) } // идёт перемотка удержанием
     val stageBack = rememberBack(mode != COVER) { mode = COVER }
     val glow by Prefs.glow.collectAsState()
@@ -442,6 +443,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
                     // Экран альбома или исполнителя открывается под плеером, поэтому плеер уходит
                     CompositionLocalProvider(LocalOpen provides { onClose(); open(it) }) {
                         TrackMenu(track, { menu = false }) {
+                            Item("Источник текста") { menu = false; sources = true }
                             Item("О файле") { menu = false; about = true }
                             Item("Настройки плеера") { menu = false; settings = true }
                         }
@@ -457,7 +459,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
             alpha = shown().coerceIn(0f, 1f) * t * t * (3 - 2 * t)
             translationY = (1 - shown()) * 16.dp.toPx()
         }
-        if (mode == LYRICS || showWords) Box(stage.panel { words.value }) { LyricsPane(track, clock, c) }
+        if (mode == LYRICS || showWords) Box(stage.panel { words.value }) { LyricsPane(track, clock, c) { sources = true } }
         if (mode == QUEUE || showList) Box(stage.panel { list.value }) { Queue(state, c) }
 
         if (!g.typing) {
@@ -525,6 +527,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
     }
     if (settings) PlayerSettings { settings = false }
     if (about) AboutFile(track) { about = false }
+    if (sources) LyricsPicker(track) { picked -> sources = false; if (picked) mode = LYRICS }
 }
 
 @Composable

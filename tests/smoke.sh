@@ -140,7 +140,8 @@ adb shell input motionevent MOVE 300 700; adb shell input motionevent UP 300 700
 adb exec-out screencap -p > out/live_next.png
 adb shell input motionevent DOWN 762 1637; sleep 1; adb exec-out screencap -p > out/live_hold.png; adb shell input motionevent UP 762 1637; sleep 1
 [ "$(title)" = "Neon Rain" ] || fail "удержание переключило трек"
-adb shell input tap 1000 140; sleep 2; adb exec-out screencap -p > out/live_menu.png; adb shell input keyevent BACK; sleep 1
+adb shell input tap 1000 140; sleep 2; adb exec-out screencap -p > out/live_menu.png
+adb shell input tap 800 1028; sleep 12; adb exec-out screencap -p > out/live_sources.png; adb shell input keyevent BACK; sleep 2
 adb shell input tap 945 1827; sleep 2; adb exec-out screencap -p > out/live_queue.png
 adb shell input tap 400 300; sleep 3; adb exec-out screencap -p > out/live_find.png; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
 adb shell input motionevent DOWN 540 500; for y in 600 800 1000; do adb shell input motionevent MOVE 540 $y; done; adb exec-out screencap -p > out/live_pull.png

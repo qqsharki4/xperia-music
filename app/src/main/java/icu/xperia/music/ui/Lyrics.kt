@@ -84,9 +84,10 @@ private sealed interface LyricsState {
 /** Текст песни. Синхронный идёт сам, по нажатию на строку перематывает. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun LyricsPane(track: Track, clock: PlayClock, c: PlayerColors) {
+internal fun LyricsPane(track: Track, clock: PlayClock, c: PlayerColors, onSource: () -> Unit) {
+    val changes by LyricsStore.changes.collectAsState()
     var attempt by remember(track.uniqueId) { mutableIntStateOf(0) }
-    val found by produceState<LyricsState>(LyricsState.Loading, track.uniqueId, attempt) {
+    val found by produceState<LyricsState>(LyricsState.Loading, track.uniqueId, attempt, changes) {
         value = LyricsState.Loading
         value = try { LyricsState.Ready(LyricsStore.get(track, attempt > 0)) }
             catch (e: CancellationException) { throw e }
@@ -98,13 +99,15 @@ internal fun LyricsPane(track: Track, clock: PlayClock, c: PlayerColors) {
         is LyricsState.Ready -> {
             val l = f.lyrics
             when {
-                l != null && l.lines.isNotEmpty() -> Synced(l, clock, c)
+                l != null && l.lines.isNotEmpty() -> Synced(l, clock, c, onSource)
                 l != null && l.plain.isNotBlank() -> {
                     val scroll = rememberScrollState()
-                    BasicText(l.plain, Modifier.fillMaxSize().fadeEdges(48.dp, scroll).verticalScroll(scroll).padding(horizontal = 20.dp).padding(top = 32.dp, bottom = 48.dp),
-                        plain(18, 500).copy(lineHeight = 26.sp), color = { c.text.copy(alpha = 0.92f) })
+                    Column(Modifier.fillMaxSize().fadeEdges(48.dp, scroll).verticalScroll(scroll).padding(horizontal = 20.dp).padding(top = 32.dp, bottom = 48.dp)) {
+                        BasicText(l.plain, style = plain(18, 500).copy(lineHeight = 26.sp), color = { c.text.copy(alpha = 0.92f) })
+                        Origin(l, c, onSource)
+                    }
                 }
-                l?.instrumental == true -> Message("Здесь без слов", "Это инструментал")
+                l?.instrumental == true -> Message("Здесь без слов", "Это инструментал") { TextButton(onSource) { Text("Другой источник") } }
                 else -> Message("Текста нет", "В открытых базах этой песни не нашлось") { TextButton({ attempt++ }) { Text("Поискать ещё раз") } }
             }
         }
@@ -120,7 +123,7 @@ private const val LEAD = 300L // строка выходит вперёд чут
 
 /** Строки идут сами, внутри строки слова заливаются цветом в такт. */
 @Composable
-private fun Synced(lyrics: Lyrics, clock: PlayClock, c: PlayerColors) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun Synced(lyrics: Lyrics, clock: PlayClock, c: PlayerColors, onSource: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val density = LocalDensity.current
     val fonts = LocalFontFamilyResolver.current
     val direction = LocalLayoutDirection.current
@@ -137,11 +140,11 @@ private fun Synced(lyrics: Lyrics, clock: PlayClock, c: PlayerColors) = BoxWithC
             }
         }
     }
-    rows?.let { Flow(it, lyrics, clock, c, viewport) }
+    rows?.let { Flow(it, lyrics, clock, c, viewport, onSource) }
 }
 
 @Composable
-private fun Flow(rows: List<Verse>, lyrics: Lyrics, clock: PlayClock, c: PlayerColors, viewport: Int) {
+private fun Flow(rows: List<Verse>, lyrics: Lyrics, clock: PlayClock, c: PlayerColors, viewport: Int, onSource: () -> Unit) {
     val current by remember(rows) { derivedStateOf { val now = clock.position.longValue + LEAD; rows.indexOfLast { it.line.atMs <= now } } }
     fun target(i: Int) = rows[i.coerceIn(rows.indices)].let { (it.top + it.height / 2 - viewport / 2f).toInt().coerceAtLeast(0) }
     val scroll = remember(rows) { ScrollState(target(current)) }
@@ -161,9 +164,16 @@ private fun Flow(rows: List<Verse>, lyrics: Lyrics, clock: PlayClock, c: PlayerC
                 free = false
             }
         }
-        BasicText("Текст: ${lyrics.source}" + if (lyrics.exact) "" else ". Время слов примерное, точного для этой песни нет", Modifier.padding(top = 28.dp), plain(13, 400), color = { c.second })
+        Origin(lyrics, c, onSource)
     }
 }
+
+/** Подпись под текстом. По нажатию можно взять текст из другой базы. */
+@Composable
+private fun Origin(lyrics: Lyrics, c: PlayerColors, onSource: () -> Unit) = BasicText(
+    "Текст: ${lyrics.source}" + (if (lyrics.lines.isEmpty() || lyrics.exact) "" else ". Время слов примерное") + "\nСменить источник",
+    Modifier.padding(top = 20.dp).clickable(onClick = onSource).padding(vertical = 8.dp), plain(13, 400).copy(lineHeight = 20.sp), color = { c.second },
+)
 
 /** Перерисовывается только поющаяся строка, остальные лежат готовой картинкой и просто едут. */
 @Composable

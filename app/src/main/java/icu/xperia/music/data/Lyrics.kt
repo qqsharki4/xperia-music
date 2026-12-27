@@ -2,11 +2,17 @@ package icu.xperia.music.data
 
 import icu.xperia.music.App
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import org.w3c.dom.Element
@@ -48,6 +54,21 @@ object LyricsFormat {
             RawLine(m.groupValues[1].toLong() * 60_000 + m.groupValues[2].toLong() * 1000 + fraction, null, words)
         }
     }.sortedBy { it.start }
+
+    /** Формат NetEase со словами: «[начало,длина](начало,длина,0)слово(…)слово», всё в миллисекундах. */
+    fun yrc(text: String): List<RawLine> = text.lines().mapNotNull { row ->
+        val head = Regex("""^\[(\d+),(\d+)]""").find(row) ?: return@mapNotNull null
+        val marks = Regex("""\((\d+),(\d+),-?\d+\)""").findAll(row, head.range.last + 1).toList()
+        val words = marks.mapIndexed { i, m ->
+            val start = m.groupValues[1].toLong()
+            RawWord(row.substring(m.range.last + 1, marks.getOrNull(i + 1)?.range?.first ?: row.length), start, start + m.groupValues[2].toLong())
+        }.filter { it.text.isNotEmpty() }
+        val start = head.groupValues[1].toLong()
+        RawLine(start, start + head.groupValues[2].toLong(), words.joinToString("") { it.text }.trim(), words)
+    }
+
+    /** Строка вида «作词 : имя»: авторы, а не слова песни. */
+    fun credit(line: String) = Regex("""^[\p{IsHan}\s/·]{1,16}[:：]""").containsMatchIn(line)
 
     /** Файл LRCLIB со словами: простое подмножество YAML, целая библиотека ради него не нужна. */
     fun lyricsFile(text: String): List<RawLine> {
@@ -189,22 +210,71 @@ object LyricsFormat {
     }
 }
 
+/** Откуда берём текст. Порядок важен: при равном качестве побеждает первый. */
+enum class LyricsSource(val title: String) {
+    BETTER("Better Lyrics"), BINIMUM("Binimum"), LRCLIB("LRCLIB"), DEEZER("Deezer"), YOUTUBE("YouTube Music"), KUGOU("KuGou"), NETEASE("NetEase"),
+}
+
 /** Открытые базы текстов. Наружу уходят только исполнитель, название и длина. */
 object LyricsWeb {
-    /** rank: 0 точные слова, 1 строки, 2 текст без времени. */
+    /** rank: 0 точные слова, 1 строки, 2 текст без времени, 3 пометка «без слов». */
     private class Hit(val rank: Int, val lyrics: Lyrics)
 
     class Result(val lyrics: Lyrics?, val complete: Boolean)
 
-    suspend fun find(rawTitle: String, rawArtist: String, seconds: Int): Result = coroutineScope {
+    // Запрос нельзя прервать на полпути, поэтому он живёт отдельно: опоздавшую базу никто не ждёт
+    private val net = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private const val LIMIT = 15_000L // дольше не ждём никого
+    private const val GRACE = 1_500L // точный текст уже есть, но база получше ещё может ответить
+
+    private fun ask(source: LyricsSource, rawTitle: String, rawArtist: String, seconds: Int): Deferred<kotlin.Result<Hit?>> {
         val title = LyricsFormat.clean(rawTitle)
         val artist = LyricsFormat.clean(rawArtist).split(Regex("""\s*[,;]\s*""")).first()
-        // Порядок важен: при равном качестве берём первую
-        val answers = listOf(::binimum, ::lrclib, ::lrcmux).map { source ->
-            async(Dispatchers.IO) { runCatching { source(title, artist, seconds) }.onFailure { if (it is CancellationException) throw it } }
-        }.awaitAll()
-        if (answers.all { it.isFailure }) throw answers.first().exceptionOrNull()!!
-        Result(answers.mapNotNull { it.getOrNull() }.minByOrNull { it.rank }?.lyrics, answers.all { it.isSuccess })
+        return net.async {
+            runCatching {
+                when (source) {
+                    LyricsSource.BETTER -> better(title, artist, seconds)
+                    LyricsSource.BINIMUM -> binimum(title, artist, seconds)
+                    LyricsSource.LRCLIB -> lrclib(title, artist, seconds)
+                    LyricsSource.DEEZER -> lrcmux(title, artist, seconds, "deezer", source.title)
+                    LyricsSource.YOUTUBE -> lrcmux(title, artist, seconds, "ytmusic", source.title)
+                    LyricsSource.KUGOU -> lrcmux(title, artist, seconds, "kugou", source.title)
+                    LyricsSource.NETEASE -> netease(title, artist, seconds)
+                }?.takeIf { fits(it.lyrics, seconds) }
+            }
+        }
+    }
+
+    /** Текст длиннее самой песни: это другая версия. */
+    private fun fits(l: Lyrics, seconds: Int) = seconds == 0 || l.lines.isEmpty() || l.lines.last().atMs <= (seconds + 5) * 1000L
+
+    /** Текст из одной базы. null: там его нет. */
+    suspend fun from(source: LyricsSource, title: String, artist: String, seconds: Int): Lyrics? = ask(source, title, artist, seconds).await().getOrThrow()?.lyrics
+
+    /** Спрашивает все базы разом и берёт лучшее. */
+    suspend fun find(title: String, artist: String, seconds: Int): Result = coroutineScope {
+        val sources = LyricsSource.entries
+        val answers = Channel<Pair<Int, kotlin.Result<Hit?>>>(Channel.UNLIMITED)
+        val waits = sources.mapIndexed { i, source -> launch { answers.send(i to ask(source, title, artist, seconds).await()) } }
+        val got = arrayOfNulls<kotlin.Result<Hit?>>(sources.size)
+        fun best() = got.withIndex().filter { it.value?.getOrNull() != null }.minByOrNull { it.value!!.getOrNull()!!.rank }
+        val began = System.nanoTime()
+        fun passed() = (System.nanoTime() - began) / 1_000_000
+        var until = LIMIT
+        while (got.any { it == null }) {
+            val (i, answer) = withTimeoutOrNull((until - passed()).coerceAtLeast(1)) { answers.receive() } ?: break
+            got[i] = answer
+            val top = best() ?: continue
+            if (top.value!!.getOrNull()!!.rank > 0) continue
+            if ((0 until top.index).all { got[it] != null }) break
+            until = minOf(until, passed() + GRACE)
+        }
+        waits.forEach { it.cancel() }
+        val top = best()?.value?.getOrNull()
+        val failure = got.firstNotNullOfOrNull { it?.exceptionOrNull() }
+        if (top == null && got.none { it?.isSuccess == true }) throw failure ?: IOException("Базы текстов не отвечают")
+        Result(top?.lyrics, got.all { it?.isSuccess == true })
     }
 
     private fun hit(raw: List<RawLine>, source: String): Hit? {
@@ -212,8 +282,13 @@ object LyricsWeb {
         if (lines.none { !it.pause }) return null
         val sung = raw.filter { it.text.isNotBlank() }
         val exact = sung.count { it.words.size > 1 || (it.words.isNotEmpty() && ' ' !in it.text) } * 10 >= sung.size * 8
-        return Hit(if (exact) 0 else 1, Lyrics(lines, "", false, exact, source))
+        // Слова со звёздочками вместо мата хуже, чем честный текст по строкам
+        val censored = sung.any { "**" in it.text }
+        return Hit(if (exact && !censored) 0 else 1, Lyrics(lines, "", false, exact, source))
     }
+
+    private fun plain(text: String, source: String) = if (text.isBlank()) null else Hit(2, Lyrics(emptyList(), text.trim(), false, false, source))
+    private fun wordless(source: String) = Hit(3, Lyrics(emptyList(), "", true, false, source))
 
     private fun lrclib(title: String, artist: String, seconds: Int): Hit? {
         fun search(q: String) = JSONArray(get("https://lrclib.net/api/search?$q") ?: "[]").let { a -> List(a.length()) { a.getJSONObject(it) } }
@@ -223,35 +298,59 @@ object LyricsWeb {
         // Другая версия песни собьёт подсветку, поэтому слова берём только при близкой длине
         val close = found.filter { seconds == 0 || abs(it.optDouble("duration", 0.0) - seconds) <= 4 }
         close.filter { it.optBoolean("hasWordSync") }.take(5).firstNotNullOfOrNull { o ->
-            runCatching { hit(LyricsFormat.lyricsFile(text(o, "lyricsfile")), "LRCLIB") }.getOrNull()?.takeIf { it.rank == 0 }
+            runCatching { hit(LyricsFormat.lyricsFile(text(o, "lyricsfile")), "LRCLIB") }.getOrNull()?.takeIf { it.lyrics.exact }
         }?.let { return it }
         found.firstOrNull { text(it, "syncedLyrics").isNotBlank() }?.let { o -> hit(LyricsFormat.lrc(text(o, "syncedLyrics")), "LRCLIB")?.let { return it } }
-        found.firstOrNull { it.optBoolean("instrumental") }?.let { return Hit(2, Lyrics(emptyList(), "", true, false, "LRCLIB")) }
-        return found.firstOrNull { text(it, "plainLyrics").isNotBlank() }?.let { Hit(2, Lyrics(emptyList(), text(it, "plainLyrics"), false, false, "LRCLIB")) }
+        found.firstOrNull { it.optBoolean("instrumental") }?.let { return wordless("LRCLIB") }
+        return found.firstOrNull { text(it, "plainLyrics").isNotBlank() }?.let { plain(text(it, "plainLyrics"), "LRCLIB") }
     }
 
-    private fun lrcmux(title: String, artist: String, seconds: Int): Hit? {
-        val o = JSONObject(get("https://api.lrcmux.dev/get?title=${enc(title)}&artist=${enc(artist)}" + if (seconds > 0) "&duration=$seconds" else "") ?: return null)
+    /** Сборщик, который ходит в несколько сервисов. Просим каждый отдельно, чтобы можно было выбирать. */
+    private fun lrcmux(title: String, artist: String, seconds: Int, id: String, name: String): Hit? {
+        val o = JSONObject(get("https://api.lrcmux.dev/get?sources=$id&title=${enc(title)}&artist=${enc(artist)}" + if (seconds > 0) "&duration=$seconds" else "") ?: return null)
         val track = o.getJSONObject("track")
         if (!LyricsFormat.same(title, seconds, track.optString("title"), track.optDouble("duration", 0.0))) return null
+        if (o.optJSONObject("meta")?.optBoolean("instrumental") == true) return wordless(name)
         val lines = o.optJSONArray("lines")?.let { a -> List(a.length()) { a.getJSONObject(it) } } ?: return null
         val raw = lines.filter { it.has("start") }.map { l ->
             val words = l.optJSONArray("words") ?: JSONArray()
             RawLine(l.getLong("start"), l.optLong("end").takeIf { it > 0 }, l.optString("text").trim(),
                 List(words.length()) { words.getJSONObject(it) }.map { RawWord(it.getString("text"), it.getLong("start"), it.optLong("end").takeIf { e -> e > 0 }) })
         }
-        hit(raw, "lrcmux")?.let { return it }
+        hit(raw, name)?.let { return it }
         // У многих песен есть только слова, без времени строк
-        val plain = lines.joinToString("\n") { it.optString("text").trim() }.trim()
-        return if (plain.isEmpty()) null else Hit(2, Lyrics(emptyList(), plain, false, false, "lrcmux"))
+        return plain(lines.joinToString("\n") { it.optString("text").trim() }, name)
+    }
+
+    private fun better(title: String, artist: String, seconds: Int): Hit? {
+        val o = JSONObject(get("https://lyrics-api.boidu.dev/getLyrics?s=${enc(title)}&a=${enc(artist)}" + if (seconds > 0) "&d=$seconds" else "") ?: return null)
+        return if (o.isNull("ttml")) null else hit(LyricsFormat.ttml(o.getString("ttml")), "Better Lyrics")
     }
 
     private fun binimum(title: String, artist: String, seconds: Int): Hit? {
         val a = JSONObject(get("https://lyrics-api.binimum.org/?track=${enc(title)}&artist=${enc(artist)}" + if (seconds > 0) "&duration=$seconds" else "") ?: return null).optJSONArray("results") ?: return null
         val best = List(a.length()) { a.getJSONObject(it) }
-            .filter { it.optString("timing_type") == "word" && it.optString("lyricsUrl").startsWith("https://") && LyricsFormat.same(title, seconds, it.optString("track_name"), it.optDouble("duration", 0.0)) }
-            .minByOrNull { abs(it.optDouble("duration", 0.0) - seconds) } ?: return null
-        return hit(LyricsFormat.ttml(get(best.getString("lyricsUrl")) ?: return null), "binimum")
+            .filter { it.optString("lyricsUrl").startsWith("https://") && LyricsFormat.same(title, seconds, it.optString("track_name"), it.optDouble("duration", 0.0)) }
+            .minWithOrNull(compareBy({ it.optString("timing_type") != "word" }, { abs(it.optDouble("duration", 0.0) - seconds) })) ?: return null
+        return hit(LyricsFormat.ttml(get(best.getString("lyricsUrl")) ?: return null), "Binimum")
+    }
+
+    private fun netease(title: String, artist: String, seconds: Int): Hit? {
+        fun letters(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val name = "NetEase"
+        val found = JSONObject(get("https://music.163.com/api/cloudsearch/pc?type=1&limit=10&s=${enc("$artist $title")}") ?: return null).optJSONObject("result")?.optJSONArray("songs") ?: return null
+        val song = List(found.length()) { found.getJSONObject(it) }.filter { o ->
+            val singers = o.optJSONArray("ar") ?: JSONArray()
+            LyricsFormat.same(title, seconds, o.optString("name"), o.optLong("dt") / 1000.0) &&
+                (artist.isBlank() || (0 until singers.length()).map { letters(singers.getJSONObject(it).optString("name")) }.any { it.isNotEmpty() && (it in letters(artist) || letters(artist) in it) })
+        }.minByOrNull { abs(it.optLong("dt") / 1000.0 - seconds) } ?: return null
+        val o = JSONObject(get("https://music.163.com/api/song/lyric?id=${song.getLong("id")}&lv=-1&kv=-1&tv=-1&yv=-1&rv=-1") ?: return null)
+        fun text(key: String) = o.optJSONObject(key)?.let { if (it.isNull("lyric")) "" else it.optString("lyric") }.orEmpty()
+        if ("纯音乐" in text("lrc")) return wordless(name)
+        fun clean(raw: List<RawLine>) = raw.filterNot { LyricsFormat.credit(it.text) }
+        hit(clean(LyricsFormat.yrc(text("yrc"))), name)?.let { return it }
+        hit(clean(LyricsFormat.lrc(text("lrc"))), name)?.let { return it }
+        return plain(text("lrc").lines().filterNot { LyricsFormat.credit(it) || it.startsWith("[") }.joinToString("\n"), name)
     }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -276,17 +375,37 @@ object LyricsWeb {
 object LyricsStore {
     private fun file(t: Track) = File(File(App.instance.filesDir, "lyrics").apply { mkdirs() }, t.uniqueId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".v2.json")
 
+    /** Растёт, когда текст трека сменили вручную. */
+    val changes = MutableStateFlow(0)
+
     /** null: такой песни нет ни в одной базе. Без сети бросает исключение, чтобы можно было повторить. */
     suspend fun get(track: Track, force: Boolean = false): Lyrics? = withContext(Dispatchers.IO) {
         val cache = file(track)
-        if (!force && cache.exists()) runCatching { return@withContext read(JSONObject(cache.readText())) }
-        val found = LyricsWeb.find(track.title, track.artist, track.durationSec)
+        val old = if (cache.exists()) runCatching { JSONObject(cache.readText()) }.getOrNull() else null
+        val saved = old?.let { runCatching { read(it) }.getOrNull() }
+        // Неточный текст, найденный ещё до новых баз, один раз ищем заново
+        if (!force && saved != null && (saved.exact || old.optBoolean("picked") || old.optInt("bases") >= BASES)) return@withContext saved
+        val found = try { LyricsWeb.find(track.title, track.artist, track.durationSec) }
+            catch (e: Exception) { if (e is CancellationException || saved == null) throw e; return@withContext saved }
         // Если какая-то база не ответила, в следующий раз попробуем найти лучше
         if (found.lyrics != null && (found.lyrics.exact || found.complete)) cache.writeText(write(found.lyrics).toString())
-        found.lyrics
+        found.lyrics ?: saved
     }
 
-    private fun write(l: Lyrics) = JSONObject().put("plain", l.plain).put("instrumental", l.instrumental).put("exact", l.exact).put("source", l.source)
+    /** Источник, выбранный для трека вручную. null: выбирает приложение. */
+    suspend fun picked(track: Track): String? = withContext(Dispatchers.IO) {
+        runCatching { JSONObject(file(track).readText()) }.getOrNull()?.takeIf { it.optBoolean("picked") }?.optString("source")
+    }
+
+    /** Запоминает текст для трека. null: снова выбирает приложение. */
+    suspend fun pick(track: Track, lyrics: Lyrics?) {
+        withContext(Dispatchers.IO) { if (lyrics == null) file(track).delete() else file(track).writeText(write(lyrics).put("picked", true).toString()) }
+        changes.value++
+    }
+
+    private const val BASES = 7 // сколько баз было, когда искали
+
+    private fun write(l: Lyrics) = JSONObject().put("bases", BASES).put("plain", l.plain).put("instrumental", l.instrumental).put("exact", l.exact).put("source", l.source)
         .put("lines", JSONArray(l.lines.map { line ->
             JSONObject().put("t", line.atMs).put("p", line.pause).put("w", JSONArray(line.words.map { JSONArray(listOf(it.text, it.start, it.end)) }))
         }))

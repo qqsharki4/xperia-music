@@ -60,6 +60,14 @@ plain: text
         assertTrue(LyricsFormat.ttml("<!DOCTYPE x>" + xml).isEmpty())
     }
 
+    @Test fun yrc() {
+        val raw = LyricsFormat.yrc("{\"t\":0}\n[1000,900](1000,300,0)Раз (1300,600,0)два")
+        assertEquals("Раз два", raw.single().text)
+        assertEquals(listOf(1000L, 1300L), raw.single().words.map { it.start })
+        assertEquals(1900L, raw.single().words.last().end)
+        assertTrue(LyricsFormat.credit("作词 : Кто-то")); assertFalse(LyricsFormat.credit("Он сказал: пора"))
+    }
+
     @Test fun guessedWordsFillTheLine() {
         val line = LyricsFormat.build(LyricsFormat.lrc("[00:01.00] раз двадцать\n[00:03.00] дальше")).first()
         assertEquals("раз двадцать", line.text)
@@ -89,6 +97,10 @@ plain: text
         }
         println("LIVE exact $exact of ${songs.size}")
         assertTrue(exact >= songs.size / 2)
+        for (source in icu.xperia.music.data.LyricsSource.entries) {
+            val l = runCatching { LyricsWeb.from(source, "порезы на руках", "FORTUNA 812, elox1m", 144) }
+            println("LIVE source ${source.title}: ${l.exceptionOrNull() ?: l.getOrNull()?.let { "exact=${it.exact} lines=${it.lines.size} plain=${it.plain.length}" }}")
+        }
         // У этой песни в базах нет времени строк, но сам текст показать надо
         val plain = LyricsWeb.find("я ненавижу себя", "ink street 101", 186).lyrics
         println("LIVE plain ${plain?.source} ${plain?.plain?.lines()?.size}")
