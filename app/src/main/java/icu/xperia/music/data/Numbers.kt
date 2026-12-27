@@ -28,7 +28,7 @@ data class Numbers(
         fun day(p: Play, zone: ZoneId): LocalDate = Instant.ofEpochMilli(p.startedAt).atZone(zone).toLocalDate()
 
         /** from == null: за всё время. */
-        fun of(all: List<Play>, from: LocalDate?, today: LocalDate, zone: ZoneId, now: Long): Numbers {
+        fun of(all: List<Play>, from: LocalDate?, today: LocalDate, zone: ZoneId, now: Long, artists: (Play) -> List<String> = { listOf(it.artist) }): Numbers {
             val days = all.associateWith { day(it, zone) }
             val plays = if (from == null) all else all.filter { days.getValue(it) >= from }
             val first = days.values.minOrNull() ?: today
@@ -48,10 +48,10 @@ data class Numbers(
             val total = plays.sumOf { it.listenedMs }
             return Numbers(
                 plays, total, before.takeIf { it > 0 }, counted.size,
-                counted.distinctBy { it.artist to it.title }.size, counted.distinctBy { it.artist }.size,
+                counted.distinctBy { it.artist to it.title }.size, counted.flatMapTo(HashSet()) { p -> artists(p).map { Artists.same(it) } }.size,
                 if (from == null || first >= from) emptyList()
-                else all.filter { it.counted }.groupBy { it.artist }.filterValues { v -> v.minOf { days.getValue(it) } >= from }
-                    .entries.sortedByDescending { it.value.size }.map { it.key },
+                else all.filter { it.counted }.flatMap { p -> artists(p).map { it to p } }.groupBy { Artists.same(it.first) }.values.filter { v -> v.minOf { days.getValue(it.second) } >= from }
+                    .sortedByDescending { it.size }.map { it.first().first },
                 if (finished.isEmpty()) 0 else finished.count { !it.counted } * 100 / finished.size,
                 total / (today.toEpochDay() - start.toEpochDay() + 1).coerceAtLeast(1), byDay.size,
                 hours.toList(), week.toList(), byDay.maxByOrNull { it.value }?.toPair(),

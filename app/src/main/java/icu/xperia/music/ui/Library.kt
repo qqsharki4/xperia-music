@@ -1,5 +1,6 @@
 package icu.xperia.music.ui
 
+import icu.xperia.music.data.Artists
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import icu.xperia.music.tg.human
@@ -90,9 +91,14 @@ fun LibraryScreen() {
     val shown = remember(all, words) { if (words.isEmpty()) all else all.filter { it.title.contains(words, true) || it.artist.contains(words, true) } }
 
     val albums = remember(all, tags, section) { if (section == "albums") Shelf.albums(all, tags) else emptyList() }
-    val artists = remember(all, section) {
+    val who by Library.artists.collectAsState()
+    val artists = remember(all, section, who) {
         if (section != "artists") emptyList()
-        else all.groupBy { Shelf.mainArtist(it.artist).lowercase() }.values.sortedWith(compareByDescending<List<Track>> { it.size }.thenBy { it.first().artist.lowercase() })
+        else {
+            val groups = LinkedHashMap<String, Pair<String, ArrayList<Track>>>()
+            all.forEach { t -> who.of(t.artist, t.title).forEach { name -> groups.getOrPut(Artists.same(name)) { name to ArrayList() }.second += t } }
+            groups.values.sortedWith(compareByDescending<Pair<String, List<Track>>> { it.second.size }.thenBy { it.first.lowercase() })
+        }
     }
 
     PullToRefreshBox(loading, Library::refresh, Modifier.fillMaxSize().imePadding()) {
@@ -200,10 +206,9 @@ private fun LazyListScope.albums(albums: List<Album>, all: List<Track>, tags: Ma
     if (albums.isEmpty() && unknown == 0 && scan == null) item { Text("В этих файлах альбомы не подписаны", Modifier.padding(20.dp)) }
 }
 
-private fun LazyListScope.artists(artists: List<List<Track>>, open: (String) -> Unit) {
+private fun LazyListScope.artists(artists: List<Pair<String, List<Track>>>, open: (String) -> Unit) {
     item { Spacer(Modifier.height(12.dp)) }
-    itemsIndexed(artists) { i, list ->
-        val name = Shelf.mainArtist(list.first().artist)
+    itemsIndexed(artists) { i, (name, list) ->
         GroupRow(i, artists.size, name, plural(list.size, "трек", "трека", "треков"), onClick = { open("artist/$name") }, leading = { Cover(list.first(), CircleShape, Modifier.size(52.dp)) })
     }
 }

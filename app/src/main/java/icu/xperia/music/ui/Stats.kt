@@ -1,5 +1,6 @@
 package icu.xperia.music.ui
 
+import icu.xperia.music.data.Artists
 import icu.xperia.music.player.Origin
 import icu.xperia.music.data.searchTerms
 import icu.xperia.music.data.matches
@@ -130,28 +131,27 @@ private class Report(val period: Int, val since: LocalDate?, val numbers: Number
         val ready = ConcurrentHashMap<Int, Report>()
         @Volatile var last: Report? = null
 
-        fun make(period: Int, library: List<Track>, tags: Map<String, AlbumTag>): Report {
+        fun make(period: Int, library: List<Track>, tags: Map<String, AlbumTag>, who: Artists): Report {
             val today = LocalDate.now()
             val from = when (period) { 0 -> today.minusDays(6); 1 -> today.minusDays(29); 2 -> today.withDayOfMonth(1).minusMonths(11); else -> null }
             val plays = History.since(0)
-            val n = Numbers.of(plays, from, today, ZONE, System.currentTimeMillis())
+            val n = Numbers.of(plays, from, today, ZONE, System.currentTimeMillis()) { who.of(it.artist, it.title) }
             val counted = n.plays.filter { it.counted }
-            val names = HashMap<String, String>()
-            fun main(artist: String) = names.getOrPut(artist) { Shelf.mainArtist(artist) }
             val byName = library.associateBy { it.artist to it.title }
             val byArtist = HashMap<String, Track>(); val byAlbum = HashMap<String, Track>()
-            library.forEach { t -> byArtist.putIfAbsent(main(t.artist), t); tags[t.uniqueId]?.let { byAlbum.putIfAbsent(it.album, t) } }
-            fun top(cover: (Pair<String, String>) -> Track?, key: (Play) -> Pair<String, String>?): List<TopRow> {
+            library.forEach { t -> who.of(t.artist, t.title).forEach { byArtist.putIfAbsent(Artists.same(it), t) }; tags[t.uniqueId]?.let { byAlbum.putIfAbsent(it.album, t) } }
+            val shown = HashMap<String, String>() // одно имя в разном регистре это один исполнитель
+            fun top(cover: (Pair<String, String>) -> Track?, keys: (Play) -> List<Pair<String, String>>): List<TopRow> {
                 val groups = HashMap<Pair<String, String>, LongArray>()
-                for (p in counted) { val sum = groups.getOrPut(key(p) ?: continue) { LongArray(2) }; sum[0]++; sum[1] += p.listenedMs }
+                for (p in counted) for (k in keys(p)) { val sum = groups.getOrPut(k) { LongArray(2) }; sum[0]++; sum[1] += p.listenedMs }
                 return groups.entries.sortedWith(compareByDescending<Map.Entry<Pair<String, String>, LongArray>> { it.value[0] }.thenByDescending { it.value[1] })
                     .take(50).map { (k, v) -> TopRow(k, v[0].toInt(), v[1], cover(k)) }
             }
             return Report(
                 period, plays.firstOrNull()?.day(), n, bars(n.plays, period, today),
-                top({ byName[it.second to it.first] }) { it.title to it.artist },
-                top({ byArtist[it.first] }) { main(it.artist) to "" },
-                top({ byAlbum[it.first] }) { p -> byName[p.artist to p.title]?.let { t -> tags[t.uniqueId]?.takeIf { it.album.isNotBlank() }?.let { it.album to it.artist.ifEmpty { main(t.artist) } } } },
+                top({ byName[it.second to it.first] }) { listOf(it.title to it.artist) },
+                top({ byArtist[Artists.same(it.first)] }) { p -> who.of(p.artist, p.title).map { shown.getOrPut(Artists.same(it)) { it } to "" } },
+                top({ byAlbum[it.first] }) { p -> listOfNotNull(byName[p.artist to p.title]?.let { t -> tags[t.uniqueId]?.takeIf { it.album.isNotBlank() }?.let { it.album to it.artist.ifEmpty { Shelf.mainArtist(t.artist) } } }) },
             ).also { ready[period] = it; last = it }
         }
     }
@@ -164,10 +164,11 @@ fun StatsScreen() {
     val changes by History.changes.collectAsState()
     val library by Library.tracks.collectAsState()
     val tags by Shelf.tags.collectAsState()
+    val who by Library.artists.collectAsState()
     var report by remember { mutableStateOf(Report.ready[period] ?: Report.last) }
-    LaunchedEffect(period, playing, changes, library, tags) {
+    LaunchedEffect(period, playing, changes, library, tags, who) {
         Report.ready[period]?.let { report = it }
-        report = withContext(Dispatchers.Default) { Report.make(period, library, tags) }
+        report = withContext(Dispatchers.Default) { Report.make(period, library, tags, who) }
     }
     val tracksLimit = rememberSaveable(period) { mutableIntStateOf(5) }
     val artistsLimit = rememberSaveable(period) { mutableIntStateOf(5) }
@@ -213,7 +214,7 @@ fun StatsScreen() {
             Pair2({ Number(hours(n.perDayMs), "в среднем за день", c.surfaceContainer, c.onSurface, it) }, { Number("${n.skippedPercent}%", "пропущено раньше половины", c.surfaceContainer, c.onSurface, it) })
             n.bestDay?.let { (day, ms) -> Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { Number(hours(ms), "самый музыкальный день: ${day.pretty()}", c.surfaceContainer, c.onSurface, Modifier.fillMaxWidth()) } }
         }
-        top("Любимые треки", r.tracks, tracksLimit, RoundedCornerShape(16.dp)) { row -> if (row.track != null) Origin.play(row.track, "") else open("artist/${Shelf.mainArtist(row.key.second)}") }
+        top("Любимые треки", r.tracks, tracksLimit, RoundedCornerShape(16.dp)) { row -> if (row.track != null) Origin.play(row.track, "") else open("artist/${who.of(row.key.second, row.key.first).first()}") }
         top("Любимые исполнители", r.artists, artistsLimit, CircleShape) { row -> open("artist/${row.key.first}") }
         top("Любимые альбомы", r.albums, albumsLimit, RoundedCornerShape(16.dp)) { row ->
             Shelf.albums(library, tags).find { a -> a.tracks.any { it.uniqueId == row.track?.uniqueId } }?.let { open("album/${it.key}") }

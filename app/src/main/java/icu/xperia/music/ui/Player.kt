@@ -1,5 +1,6 @@
 package icu.xperia.music.ui
 
+import androidx.compose.material.icons.rounded.Person
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Lifecycle
@@ -517,7 +518,14 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
             Box(Modifier.at(g.left, g.title).beside()) { change(track.title) { Line(it, plain(20, 600), Modifier.fillMaxWidth().height(28.dp)) { c.text } } }
             Box(Modifier.at(g.left, g.title + 26 * density.density).beside(with(density) { 6.dp.roundToPx() })) {
                 change(track.artist) {
-                    Row { Line(it, plain(15, 400), Modifier.clip(RoundedCornerShape(8.dp)).clickable { onClose(); open("artist/${Shelf.mainArtist(track.artist)}") }.padding(horizontal = 6.dp, vertical = 4.dp)) { c.second } }
+                    Box {
+                        // У фита несколько исполнителей: спрашиваем, к кому перейти
+                        var choose by remember { mutableStateOf(false) }
+                        val names = Library.artists.collectAsState().value.of(track.artist, track.title)
+                        fun go(name: String) { onClose(); open("artist/$name") }
+                        Menu(choose, { choose = false }) { MenuGroup { names.forEach { n -> Item(n, Icons.Rounded.Person) { choose = false; go(n) } } } }
+                        Line(it, plain(15, 400), Modifier.clip(RoundedCornerShape(8.dp)).clickable { if (names.size > 1) { choose = true } else { go(names.first()) } }.padding(horizontal = 6.dp, vertical = 4.dp)) { c.second }
+                    }
                 }
             }
             Key(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Убрать из любимого" else "В любимое", c,

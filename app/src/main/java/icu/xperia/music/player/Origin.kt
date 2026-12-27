@@ -18,6 +18,7 @@ object Origin {
         App.scope.launch(Dispatchers.Main) {
             val library = Library.tracks.value
             val tags = Shelf.tags.value
+            val artists = Library.artists.value
             val lists = Shelf.playlists.value
             val (list, from) = withContext(Dispatchers.Default) {
                 val name = origin.substringAfter('/', "")
@@ -25,7 +26,7 @@ object Origin {
                 val place = when (origin.substringBefore('/')) {
                     "playlist" -> lists.find { it.id.toString() == name }?.tracks
                     "album" -> Shelf.albums(library, tags).find { it.key == name }?.tracks
-                    "artist" -> all.filter { Shelf.mainArtist(it.artist).equals(name, true) }
+                    "artist" -> all.filter { artists.has(name, it.artist, it.title) }
                     "chat" -> library.filter { it.chatId.toString() == name }
                     else -> null
                 }

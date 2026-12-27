@@ -1,5 +1,6 @@
 package icu.xperia.music.tg
 
+import icu.xperia.music.data.Artists
 import icu.xperia.music.data.Owned
 import icu.xperia.music.data.Shelf
 import icu.xperia.music.player.TrackFiles
@@ -35,6 +36,8 @@ object Library {
     /** Ключ карты: ID чата. */
     private val byChat = MutableStateFlow<Map<Long, List<Track>>>(emptyMap())
     val tracks = MutableStateFlow<List<Track>>(emptyList())
+    /** Кто есть кто в этой музыке: разбирает фиты. */
+    val artists = MutableStateFlow(Artists(emptyList()))
     val loading = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
 
@@ -43,6 +46,7 @@ object Library {
     private val disk = Dispatchers.IO.limitedParallelism(1)
 
     fun init() {
+        App.scope.launch { tracks.collect { all -> artists.value = Artists(all.map { it.artist to it.title }) } }
         App.scope.launch { byChat.collect { m -> tracks.value = m.values.flatten().sortedByDescending { it.date } } }
         App.scope.launch {
             Accounts.active.map { it.id }.distinctUntilChanged().flatMapLatest { id ->

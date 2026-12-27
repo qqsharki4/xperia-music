@@ -97,6 +97,7 @@ fun TrackMenu(t: Track, close: () -> Unit, header: Boolean = true, extra: @Compo
     val lists by Shelf.playlists.collectAsState()
     val tags by Shelf.tags.collectAsState()
     val library by Library.tracks.collectAsState()
+    val who by Library.artists.collectAsState()
     val liked = lists.find { it.id == Shelf.FAVORITES }?.tracks.orEmpty().any { it.uniqueId == t.uniqueId }
     if (header) MenuTrack(t)
     MenuGroup {
@@ -111,7 +112,8 @@ fun TrackMenu(t: Track, close: () -> Unit, header: Boolean = true, extra: @Compo
             close()
             Shelf.albums(library, tags).find { a -> a.tracks.any { it.uniqueId == t.uniqueId } }?.let { open("album/${it.key}") }
         }
-        if (library.any { Shelf.mainArtist(it.artist).equals(Shelf.mainArtist(t.artist), true) }) Item("Исполнитель", Icons.Rounded.Person) { close(); open("artist/${Shelf.mainArtist(t.artist)}") }
+        val names = remember(who, library, t) { who.of(t.artist, t.title).filter { n -> library.any { who.has(n, it.artist, it.title) } } }
+        names.forEach { n -> Item(if (names.size == 1) "Исполнитель" else n, Icons.Rounded.Person) { close(); open("artist/$n") } }
     }
     MenuGroup { extra() }
 }
@@ -180,7 +182,7 @@ fun AlbumScreen(key: String, onBack: () -> Unit) {
     CollectionScreen("album/$key", album.title, "${album.artist}\n${summary(album.tracks)}", album.tracks, onBack,
         { Cover(album.tracks.first(), RoundedCornerShape(32.dp), it, size = CARD) },
         actions = { val addTo = LocalAddTo.current; Round(Icons.AutoMirrored.Rounded.PlaylistAdd, "В плейлист", false) { addTo(album.tracks) } },
-        onSubtitle = { open("artist/${Shelf.mainArtist(album.artist)}") })
+        onSubtitle = { open("artist/${Library.artists.value.main(album.artist)}") })
 }
 
 @Composable
@@ -188,11 +190,12 @@ fun ArtistScreen(name: String, onBack: () -> Unit) {
     val library by Library.tracks.collectAsState()
     val tags by Shelf.tags.collectAsState()
     val open = LocalOpen.current
-    val tracks = remember(library, name) { library.distinctBy { it.uniqueId }.filter { Shelf.mainArtist(it.artist).equals(name, true) } }
+    val who by Library.artists.collectAsState()
+    val tracks = remember(library, name, who) { library.distinctBy { it.uniqueId }.filter { who.has(name, it.artist, it.title) } }
     val albums = remember(tracks, tags) { Shelf.albums(tracks, tags) }
-    val listened by produceState("", name) {
+    val listened by produceState("", name, who) {
         value = withContext(Dispatchers.IO) {
-            val p = History.since(0).filter { Shelf.mainArtist(it.artist).equals(name, true) }
+            val p = History.since(0).filter { who.has(name, it.artist, it.title) }
             if (p.isEmpty()) "" else "\nСлушал ${hours(p.sumOf { it.listenedMs })}, ${plural(p.count { it.counted }, "раз", "раза", "раз")}"
         }
     }
