@@ -320,7 +320,7 @@ private class Reel(private val scope: CoroutineScope) {
         leaving = old
         if (small) {
             offset = 0f; swap = 0f
-            job = scope.launch { animate(0f, 1f, 0f, moving()) { v, _ -> swap = v }; swap = 1f; leaving = null }
+            job = scope.launch { animate(0f, 1f, 0f, spring(0.8f, 380f, FINE)) { v, _ -> swap = v }; swap = 1f; leaving = null }
         } else {
             offset += direction * page
             settle()
@@ -345,7 +345,9 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val open = LocalOpen.current
-    var mode by rememberSaveable { mutableIntStateOf(when (Demo.screen) { "queue" -> QUEUE; "lyrics", "flow" -> LYRICS; else -> COVER }) }
+    var mode by rememberSaveable { mutableIntStateOf(when (Demo.screen) { "queue" -> QUEUE; "lyrics", "flow" -> LYRICS; else -> Prefs.stage }) }
+    // Что было открыто, запоминается до следующего раза. Жест «назад» сюда не пишет: им сворачивают плеер
+    fun select(to: Int) { mode = to; Prefs.stage = to }
     var settings by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     var sources by remember { mutableStateOf(false) }
@@ -356,9 +358,9 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
     val lists by Shelf.playlists.collectAsState()
     val liked = lists.find { it.id == Shelf.FAVORITES }?.tracks.orEmpty().any { it.uniqueId == track.uniqueId }
 
-    val m = animateFloatAsState(if (mode == COVER) 0f else 1f, moving(), label = "mode")
-    val words = animateFloatAsState(if (mode == LYRICS) 1f else 0f, fading(), label = "lyrics")
-    val list = animateFloatAsState(if (mode == QUEUE) 1f else 0f, fading(), label = "queue")
+    val m = glide(if (mode == COVER) 0f else 1f, moving(), "mode")
+    val words = glide(if (mode == LYRICS) 1f else 0f, fading(), "lyrics")
+    val list = glide(if (mode == QUEUE) 1f else 0f, fading(), "queue")
     val showWords by remember { derivedStateOf { words.value > 0.01f } }
     val showList by remember { derivedStateOf { list.value > 0.01f } }
 
@@ -513,12 +515,12 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
                     } }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Segment(Icons.Rounded.FormatQuote, "Текст песни", c, mode == LYRICS, left = true) { mode = if (mode == LYRICS) COVER else LYRICS }
-                    Segment(Glyphs.queue, "Очередь", c, mode == QUEUE, left = false) { mode = if (mode == QUEUE) COVER else QUEUE }
+                    Segment(Icons.Rounded.FormatQuote, "Текст песни", c, mode == LYRICS, left = true) { select(if (mode == LYRICS) COVER else LYRICS) }
+                    Segment(Glyphs.queue, "Очередь", c, mode == QUEUE, left = false) { select(if (mode == QUEUE) COVER else QUEUE) }
                 }
             }
             // Плашка со скоростью перемотки над кнопками
-            val plate = animateFloatAsState(if (rate != 0f) 1f else 0f, moving(), label = "plate")
+            val plate = glide(if (rate != 0f) 1f else 0f, moving(), "plate")
             var last by remember { mutableFloatStateOf(0f) }
             if (rate != 0f) last = rate
             Box(Modifier.at(g.left, g.transport - 44 * density.density).then(span).graphicsLayer {
@@ -530,7 +532,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
     }
     if (settings) PlayerSettings { settings = false }
     if (about) AboutFile(track) { about = false }
-    if (sources) LyricsPicker(track) { picked -> sources = false; if (picked) mode = LYRICS }
+    if (sources) LyricsPicker(track) { picked -> sources = false; if (picked) select(LYRICS) }
 }
 
 @Composable
@@ -544,7 +546,7 @@ private fun Covers(reel: Reel, track: Track, around: Pair<Track?, Track?>, state
         }
     }
     LaunchedEffect(track.key) { delay(1500); arts.keys.retainAll(needed.map { it.uniqueId }.toSet()) }
-    val calm = animateFloatAsState(if (state.playing) 1f else 0.94f, moving(), label = "calm")
+    val calm = glide(if (state.playing) 1f else 0.94f, moving(), "calm")
     val note = rememberVectorPainter(Icons.Rounded.MusicNote)
     val camera = remember { Camera() }
     val matrix = remember { Matrix() }
@@ -647,7 +649,7 @@ private fun Queue(state: PlayerState, c: PlayerColors) = Column(Modifier.fillMax
 @Composable
 private fun QueueRow(state: PlayerState, i: Int, t: Track, c: PlayerColors) {
     val on = i == state.index
-    val shape = animateFloatAsState(if (on) 1f else 0f, quick(), label = "current")
+    val shape = glide(if (on) 1f else 0f, quick(), "current")
     var menu by remember { mutableStateOf(false) }
     val glyph = rememberVectorPainter(if (on && state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow)
     Row(

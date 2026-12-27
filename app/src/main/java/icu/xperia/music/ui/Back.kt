@@ -59,11 +59,11 @@ fun rememberBack(enabled: Boolean, settle: Boolean = true, onBack: () -> Unit): 
                 g.progress.snapTo(e.progress)
             }
         } catch (e: CancellationException) {
-            scope.launch { g.progress.animateTo(0f) } // передумал и вернул палец
+            scope.launch { g.progress.animateTo(0f, spring(visibilityThreshold = FINE)) } // передумал и вернул палец
             throw e
         }
         action()
-        if (settle) scope.launch { g.progress.animateTo(0f) }
+        if (settle) scope.launch { g.progress.animateTo(0f, spring(visibilityThreshold = FINE)) }
     }
     return g
 }
@@ -95,7 +95,7 @@ fun Layer(vertical: Boolean = false, onStill: (Boolean) -> Unit = {}, onClosed: 
     }
     LaunchedEffect(Unit) {
         entered = true
-        shown.animateTo(1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow))
+        shown.animateTo(1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, FINE))
     }
     val g = rememberBack(!leaving, settle = false, onBack = close)
     LaunchedEffect(Unit) { snapshotFlow { shown.value >= 1f && g.progress.value == 0f }.collect { onStill(it) } }

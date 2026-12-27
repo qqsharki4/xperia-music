@@ -31,6 +31,11 @@ object Prefs {
         get() = p.getInt("active", 0)
         set(value) = p.edit { putInt("active", value) }
 
+    /** Что показывал большой плеер: 0 обложку, 1 текст, 2 очередь. */
+    var stage: Int
+        get() = p.getInt("stage", 0)
+        set(value) = p.edit { putInt("stage", value) }
+
     fun setGlow(on: Boolean) { p.edit { putBoolean("glow", on) }; glow.value = on }
     fun setFill(mode: Int) { p.edit { putInt("fill", mode) }; fill.value = mode }
 

@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -351,8 +350,8 @@ internal fun Key(
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val press = animateFloatAsState(if (pressed) 1f else 0f, quick(), label = "press")
-    val chosen = animateFloatAsState(if (on) 1f else 0f, fading(), label = "chosen")
+    val press = glide(if (pressed) 1f else 0f, quick(), "press")
+    val chosen = glide(if (on) 1f else 0f, fading(), "chosen")
     val painter = rememberVectorPainter(image)
     Box(modifier.size(side).combinedClickable(source, null, role = Role.Button, onLongClick = onLong, onClick = onClick).semantics { contentDescription = label }.drawBehind {
         val color = tint?.invoke(c) ?: lerp(c.icon, c.accent, chosen.value)
@@ -371,9 +370,9 @@ internal fun Key(
 internal fun Segment(image: ImageVector, label: String, c: PlayerColors, on: Boolean, left: Boolean, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val press = animateFloatAsState(if (pressed) 1f else 0f, quick(), label = "press")
-    val shape = animateFloatAsState(if (on) 1f else 0f, quick(), label = "shape")
-    val chosen = animateFloatAsState(if (on) 1f else 0f, fading(), label = "chosen")
+    val press = glide(if (pressed) 1f else 0f, quick(), "press")
+    val shape = glide(if (on) 1f else 0f, quick(), "shape")
+    val chosen = glide(if (on) 1f else 0f, fading(), "chosen")
     val painter = rememberVectorPainter(image)
     val path = remember { Path() }
     Box(Modifier.layout { m, _ ->
@@ -397,8 +396,8 @@ internal fun Segment(image: ImageVector, label: String, c: PlayerColors, on: Boo
 internal fun SpeedKey(speed: Float, c: PlayerColors, onLong: () -> Unit, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val press = animateFloatAsState(if (pressed) 1f else 0f, quick(), label = "press")
-    val chosen = animateFloatAsState(if (abs(speed - 1f) > 0.05f) 1f else 0f, fading(), label = "chosen")
+    val press = glide(if (pressed) 1f else 0f, quick(), "press")
+    val chosen = glide(if (abs(speed - 1f) > 0.05f) 1f else 0f, fading(), "chosen")
     Box(Modifier.size(64.dp, 48.dp).combinedClickable(source, null, role = Role.Button, onLongClick = onLong, onClick = onClick).semantics { contentDescription = "Скорость ${speedText(speed)}" }.drawBehind {
         val h = 36.dp.toPx(); val line = 1.5.dp.toPx()
         val r = lerp(h / 2, 12.dp.toPx(), press.value).coerceIn(0f, h / 2)
@@ -427,10 +426,10 @@ internal fun Transport(state: PlayerState, c: PlayerColors, onSkip: (Int) -> Uni
         else -> listOf(side, play, side)
     }
     val corners = listOf(if (pressed == 0) 12f else side / 2, if (pressed == 1) 16f else if (state.playing) 24f else 36f, if (pressed == 2) 12f else side / 2)
-    val w = List(3) { animateFloatAsState(widths[it], quick(), label = "width") }
-    val r = List(3) { animateFloatAsState(corners[it], quick(), label = "corner") }
+    val w = List(3) { glide(widths[it], quick(), "width") }
+    val r = List(3) { glide(corners[it], quick(), "corner") }
     val slides = remember { List(2) { Animatable(1f) } }
-    val pause = animateFloatAsState(if (state.playing) 1f else 0f, spring(0.8f, 700f), label = "pause")
+    val pause = glide(if (state.playing) 1f else 0f, spring(0.8f, 700f), "pause")
     val skip by rememberUpdatedState(onSkip)
     val rate by rememberUpdatedState(onRate)
 
@@ -515,9 +514,9 @@ private fun DrawScope.playIcon(path: Path, color: Color, pause: Float) {
 internal fun SeekBar(clock: PlayClock, playing: Boolean, c: PlayerColors, modifier: Modifier = Modifier) {
     var held by remember { mutableStateOf(false) }
     val finger = remember { mutableFloatStateOf(0f) }
-    val wave = animateFloatAsState(if (playing && !held) 1f else 0f, spring(1f, 260f), label = "wave")
-    val handle = animateFloatAsState(if (held) 2f else 4f, quick(), label = "handle")
-    val bubble = animateFloatAsState(if (held) 1f else 0f, quick(), label = "bubble")
+    val wave = glide(if (playing && !held) 1f else 0f, spring(1f, 260f), "wave")
+    val handle = glide(if (held) 2f else 4f, quick(), "handle")
+    val bubble = glide(if (held) 1f else 0f, quick(), "bubble")
     val path = remember { Path() }
     val measurer = rememberTextMeasurer()
     val style = plain(13, 600)

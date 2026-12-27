@@ -5,7 +5,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -87,7 +86,7 @@ internal fun AlbumFinder(unknown: Int, albums: Int, scan: Shelf.Scan?, error: St
             AnimatedContent(
                 shown, label = "finder",
                 transitionSpec = {
-                    (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) + scaleIn(spring(0.7f, Spring.StiffnessMediumLow), 0.88f)) togetherWith (fadeOut(spring(stiffness = Spring.StiffnessMedium)) + scaleOut(targetScale = 0.94f)) using
+                    (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) + scaleIn(spring(0.7f, Spring.StiffnessMediumLow, FINE), 0.88f)) togetherWith (fadeOut(spring(stiffness = Spring.StiffnessMedium)) + scaleOut(targetScale = 0.94f)) using
                         SizeTransform(clip = false) { _, _ -> bounce }
                 },
             ) { now ->
@@ -115,7 +114,7 @@ internal fun AlbumFinder(unknown: Int, albums: Int, scan: Shelf.Scan?, error: St
 private fun Head(icon: ImageVector, title: String, text: String, strong: Boolean) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
     val c = MaterialTheme.colorScheme
     val pop = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { pop.animateTo(1f, spring(0.45f, 260f)) }
+    LaunchedEffect(Unit) { pop.animateTo(1f, spring(0.45f, 260f, FINE)) }
     Box(
         Modifier.size(56.dp).graphicsLayer { val s = 0.4f + 0.6f * pop.value; scaleX = s; scaleY = s; rotationZ = -120f * (1 - pop.value) }
             .clip(if (strong) MaterialShapes.Sunny.toShape() else MaterialShapes.Cookie9Sided.toShape()).background(c.primary), Alignment.Center,
@@ -131,7 +130,7 @@ private fun Head(icon: ImageVector, title: String, text: String, strong: Boolean
 private fun Searching(scan: Shelf.Scan, albums: Int) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
-    val progress by animateFloatAsState(if (scan.total == 0) 0f else scan.done.toFloat() / scan.total, spring(1f, 60f), label = "progress")
+    val progress by glide(if (scan.total == 0) 0f else scan.done.toFloat() / scan.total, spring(1f, 60f), "progress")
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         ContainedLoadingIndicator(Modifier.size(56.dp))
         Column(Modifier.weight(1f)) {
@@ -172,8 +171,8 @@ private fun Stack(tracks: List<Track>) = Box(Modifier.width(92.dp).height(56.dp)
     tracks.take(4).forEachIndexed { i, t ->
         key(t.uniqueId) {
             val pop = remember { Animatable(0f) }
-            LaunchedEffect(Unit) { pop.animateTo(1f, spring(0.5f, 320f)) }
-            val place by animateFloatAsState(i.toFloat(), spring(0.7f, 300f), label = "place")
+            LaunchedEffect(Unit) { pop.animateTo(1f, spring(0.5f, 320f, FINE)) }
+            val place by glide(i.toFloat(), spring(0.7f, 300f), "place")
             Cover(t, RoundedCornerShape(12.dp), Modifier.zIndex(-i.toFloat()).align(Alignment.CenterEnd).size(46.dp).graphicsLayer {
                 translationX = -21.dp.toPx() * place
                 rotationZ = -7f * place + 40f * (1 - pop.value)
@@ -191,7 +190,7 @@ private val seen = HashSet<String>()
 @Composable
 internal fun Modifier.popIn(id: String, live: Boolean): Modifier {
     val pop = remember(id) { Animatable(if (seen.add(id) && live) 0f else 1f) }
-    LaunchedEffect(id) { pop.animateTo(1f, spring(0.55f, 240f)) }
+    LaunchedEffect(id) { pop.animateTo(1f, spring(0.55f, 240f, FINE)) }
     return graphicsLayer {
         val s = 0.6f + 0.4f * pop.value
         scaleX = s; scaleY = s; alpha = pop.value.coerceIn(0f, 1f)

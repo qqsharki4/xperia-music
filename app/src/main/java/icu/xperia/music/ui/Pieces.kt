@@ -1,6 +1,7 @@
 package icu.xperia.music.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -38,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -47,8 +49,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.ImeAction
@@ -56,13 +58,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+/** Насколько близко пружина подходит к цели. По умолчанию это 1%, и на большом сдвиге остаток проскакивал рывком. */
+const val FINE = 0.0003f
+
+/** [animateFloatAsState] без рывка в конце. */
+@Composable
+fun glide(target: Float, spec: AnimationSpec<Float>, label: String): State<Float> = animateFloatAsState(target, spec, FINE, label)
+
 /** Нажатие с упругим сжатием. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Modifier.bouncy(shape: Shape, onLongClick: (() -> Unit)? = null, enabled: Boolean = true, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "press")
+    val scale by glide(if (pressed) 0.96f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), "press")
     return graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape)
         .combinedClickable(source, ripple(), enabled, onLongClick = onLongClick, onClick = onClick)
 }
