@@ -1,5 +1,8 @@
 package icu.xperia.music.player
 
+import icu.xperia.music.Demo
+import androidx.media3.exoplayer.source.ShuffleOrder
+import androidx.media3.common.Timeline
 import android.os.SystemClock
 import android.content.Intent
 import android.net.Uri
@@ -100,7 +103,10 @@ object Playback {
             }
             showLoading()
             measure()
+            if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_PLAYBACK_STATE_CHANGED)) keepPlace()
         }
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) { if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) keepQueue() }
 
         /** Альбом из тегов играющего файла запоминаем: так полка пополняется сама. */
         override fun onMediaMetadataChanged(metadata: MediaMetadata) {
@@ -111,6 +117,43 @@ object Playback {
 
         override fun onPlayerError(error: PlaybackException) {
             state.update { it.copy(error = error.cause?.message ?: error.message) }
+        }
+    }
+
+    private var keeping: Job? = null
+    private var ticking: Job? = null
+    private var restored = false
+
+    private fun keepQueue() {
+        keeping?.cancel()
+        keeping = App.scope.launch(Dispatchers.Main) {
+            delay(300) // очередь часто меняется в несколько шагов подряд
+            val timeline = player.currentTimeline
+            val order = ArrayList<Int>()
+            var i = timeline.getFirstWindowIndex(true)
+            while (i != C.INDEX_UNSET) { order += i; i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, true) }
+            Resume.queue(List(player.mediaItemCount) { player.getMediaItemAt(it).track!! }, state.value.source, order.toIntArray())
+        }
+    }
+
+    private fun keepPlace() {
+        val t = player.currentMediaItem?.track ?: return
+        Resume.place(t, player.currentMediaItemIndex, if (player.playbackState == Player.STATE_ENDED) 0 else player.currentPosition)
+        if (player.isPlaying && ticking?.isActive != true) ticking = App.scope.launch(Dispatchers.Main) {
+            while (player.isPlaying) { delay(5_000); if (player.isPlaying) keepPlace() }
+        }
+    }
+
+    /** Возвращает очередь и место, где остановились в прошлый раз. Само не играет и ничего не качает, пока не нажмут «играть». */
+    fun restore() {
+        if (restored || Demo.on && Demo.screen != "resume") return
+        restored = true
+        App.scope.launch(Dispatchers.Main) {
+            val saved = Resume.load() ?: return@launch
+            if (player.mediaItemCount > 0) return@launch // уже успели что-то включить
+            state.update { it.copy(source = saved.source) }
+            player.setMediaItems(saved.queue.map(::item), saved.index, saved.positionMs)
+            saved.order?.let { player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(it, System.nanoTime())) }
         }
     }
 

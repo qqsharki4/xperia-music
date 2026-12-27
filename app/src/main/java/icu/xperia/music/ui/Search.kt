@@ -1,5 +1,8 @@
 package icu.xperia.music.ui
 
+import icu.xperia.music.tg.Library
+import icu.xperia.music.data.Owned
+import android.os.SystemClock
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +54,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Последняя выдача: переживает уход на другую вкладку, чтобы не искать заново. */
+private object Results {
+    var key = ""
+    var at = 0L
+    var items by mutableStateOf<List<Found>>(emptyList())
+    var page by mutableStateOf<SearchPage?>(null)
+    val added = mutableStateMapOf<String, Boolean>() // false: отправляется, true: в чате
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SearchScreen() {
@@ -62,19 +74,22 @@ fun SearchScreen() {
     val addTo = LocalAddTo.current
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
-    var items by remember { mutableStateOf<List<Found>>(emptyList()) }
-    var page by remember { mutableStateOf<SearchPage?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val added = remember { mutableStateMapOf<String, Boolean>() } // false: отправляется, true: в чате
+    val items = Results.items
+    val page = Results.page
+    val added = Results.added
+    val library by Library.tracks.collectAsState()
+    val owned = remember(library) { Owned(library) }
+    var again by remember { mutableStateOf<Found?>(null) } // уже есть, но хотят добавить ещё раз
 
     suspend fun load(offset: String) {
         busy = true
         error = null
         try {
             val p = InlineSearch.search(query.trim(), offset)
-            page = p
-            items = (if (offset.isEmpty()) p.items else items + p.items).distinctBy { it.resultId }
+            Results.page = p
+            Results.items = (if (offset.isEmpty()) p.items else Results.items + p.items).distinctBy { it.resultId }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -101,12 +116,19 @@ fun SearchScreen() {
     }
 
     LaunchedEffect(query, bot) {
-        page = null
+        val key = "$bot/${account.id}/${query.trim()}"
+        // Старая выдача у бота со временем протухает, и трек из неё уже не добавить
+        if (query.isNotBlank() && key == Results.key && SystemClock.elapsedRealtime() - Results.at < 10 * 60_000) { busy = false; return@LaunchedEffect }
+        Results.key = ""
+        Results.page = null
         added.clear()
-        if (query.isBlank()) { items = emptyList(); error = null; busy = false; return@LaunchedEffect }
+        if (query.isBlank()) { Results.items = emptyList(); error = null; busy = false; return@LaunchedEffect }
         delay(500)
         load("")
+        if (error == null) { Results.key = key; Results.at = SystemClock.elapsedRealtime() }
     }
+
+    again?.let { f -> Confirm("Этот трек у тебя уже есть", "«${f.subtitle} - ${f.title}» лежит в твоей музыке. Всё равно добавить ещё раз?", "Добавить", { again = null }) { add(f, false) } }
 
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -129,14 +151,15 @@ fun SearchScreen() {
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = LocalBottom.current)) {
             itemsIndexed(items, key = { _, f -> f.resultId }) { i, f ->
-                if (i == items.lastIndex && !page?.nextOffset.isNullOrEmpty()) LaunchedEffect(page) { load(page!!.nextOffset) }
+                if (i == items.lastIndex && !page?.nextOffset.isNullOrEmpty()) LaunchedEffect(page) { page?.nextOffset?.let { load(it) } }
                 val t = f.track
-                val active = t != null && t.key == state.track?.key
+                val own = if (t != null) owned.find(t) else owned.find(f.title, f.subtitle)
+                val active = state.track != null && (t?.key == state.track?.key || own?.key == state.track?.key)
                 GroupRow(
                     i, items.size, f.title, f.subtitle + t?.let { " · " + time(it.durationSec * 1000L) }.orEmpty(), selected = active,
                     onLongClick = t?.let { { addTo(listOf(it)) } },
                     onClick = {
-                        if (t == null) add(f, true)
+                        if (t == null) { if (own != null) Playback.tap(listOf(own), 0) else add(f, true) }
                         else {
                             val playable = items.mapNotNull { it.track }
                             Playback.tap(playable, playable.indexOf(t))
@@ -144,13 +167,13 @@ fun SearchScreen() {
                     },
                     leading = { if (t != null) PlayingCover(t, active, state.active) else Badge(Icons.Rounded.MusicNote, RoundedCornerShape(16.dp), size = 52.dp) },
                     trailing = {
-                        val status = added[f.resultId]
-                        Box(Modifier.padding(end = 8.dp).bouncy(CircleShape, enabled = status == null) { add(f, false) }
+                        val status = added[f.resultId] ?: if (own != null) true else null
+                        Box(Modifier.padding(end = 8.dp).bouncy(CircleShape, enabled = added[f.resultId] == null) { if (own != null) again = f else add(f, false) }
                             .background(if (status == true) c.primary else c.secondaryContainer).size(44.dp), Alignment.Center) {
                             when (status) {
                                 null -> Icon(Icons.Rounded.Add, "Добавить в мою музыку", tint = c.onSecondaryContainer)
                                 false -> LoadingIndicator(Modifier.size(32.dp))
-                                true -> Icon(Icons.Rounded.Check, "Добавлено", tint = c.onPrimary)
+                                true -> Icon(Icons.Rounded.Check, if (own != null) "Уже в моей музыке" else "Добавлено", tint = c.onPrimary)
                             }
                         }
                     },

@@ -57,7 +57,7 @@ object Demo {
         val tracks = List(a.length()) { Track.fromJson(a.getJSONObject(it)) }
         Library.showDemo(tracks)
         if (screen == "scan") icu.xperia.music.data.Shelf.demoScan(tracks)
-        if (screen == "play" || screen == "flow" || screen == "focus") return // настоящее воспроизведение, его запускает Home
+        if (screen == "play" || screen == "flow" || screen == "focus" || screen == "resume") return // настоящее воспроизведение, его запускает Home
         Playback.demoPosition = 83_000
         Playback.state.value = PlayerState(track = tracks[1], index = 1, queue = tracks, playing = true)
     }

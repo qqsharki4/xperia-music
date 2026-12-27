@@ -134,6 +134,28 @@ adb shell input keyevent HOME; sleep 2; adb shell am start -n $P/.MainActivity >
 adb exec-out screencap -p > out/return.png
 adb shell dumpsys input_method | grep -q 'mInputShown=true' && fail "после возврата открылась клавиатура"
 
+# Ушли на другую вкладку и вернулись: поиск на месте
+desc() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/tabs.xml
+  read -r a b c d <<< "$(grep -oP "content-desc=\"$1\".*?bounds=\"\K[^\"]+" out/tabs.xml | tail -1 | tr '][,' '   ')"; [ -n "${d:-}" ] || fail "не нашёл кнопку «$1»"; adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 2; }
+desc Поиск; adb exec-out screencap -p > out/tab_search.png; desc Музыка
+adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'text="neon"' || fail "поиск сбросился после другой вкладки"
+
+# Закрыли приложение совсем: трек и место в нём остались
+info() { adb shell dumpsys media_session | grep -A40 "package=$P"; }
+sleep 5; adb shell input keyevent KEYCODE_MEDIA_PAUSE; sleep 2
+was=$(info | grep -m1 -oP 'description=\K[^,]+'); ms=$(info | grep -m1 -oP ' position=\K[0-9]+'); echo "остановились: $was, $ms мс"
+[ "${ms:-0}" -gt 4000 ] || fail "слишком рано остановились: ${ms:-нет}"
+adb shell am force-stop $P
+adb shell "echo resume > $D/files/demo_screen.txt; chown -R $U:$U $D/files; restorecon -RF $D"
+launch 5; adb exec-out screencap -p > out/resume.png
+adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/resume.xml; grep -q "$was" out/resume.xml || fail "после перезапуска нет трека $was"
+[ "$(playing)" = state=PLAYING ] && fail "после перезапуска музыка включилась сама"
+adb shell input tap 794 1630; sleep 2
+[ "$(playing)" = state=PLAYING ] || fail "после перезапуска трек не продолжается"
+[ "$(info | grep -m1 -oP 'description=\K[^,]+')" = "$was" ] || fail "после перезапуска играет другой трек"
+adb shell input keyevent KEYCODE_MEDIA_PAUSE; sleep 2; now=$(info | grep -m1 -oP ' position=\K[0-9]+'); echo "продолжили: $now мс"
+[ "${now:-0}" -ge "$ms" ] && [ "$now" -lt $((ms+15000)) ] || fail "место в треке забылось: было $ms, стало ${now:-нет}"
+
 # Звук забрало другое приложение (на 8-й и 16-й секунде). Одного нажатия хватает: сначала с наушников, потом в приложении
 until_state() { for k in $(seq 20); do [ "$(playing)" = "state=$1" ] && return 0; sleep 0.5; done; return 1; }
 adb shell am force-stop $P

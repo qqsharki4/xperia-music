@@ -1,5 +1,6 @@
 package icu.xperia.music.tg
 
+import icu.xperia.music.data.Owned
 import icu.xperia.music.data.Shelf
 import icu.xperia.music.player.TrackFiles
 import kotlinx.coroutines.withTimeoutOrNull
@@ -147,7 +148,7 @@ object Library {
     /** Трека нет ни в одном из музыкальных чатов, и есть куда его добавить. */
     fun canAdd(t: Track, library: List<Track>): Boolean {
         val account = Accounts.get(t.account) ?: return false
-        return account.id == scope.account && account.target != null && !loading.value && account.chats.none { it.id == t.chatId } && library.none { it.uniqueId == t.uniqueId }
+        return account.id == scope.account && account.target != null && !loading.value && account.chats.none { it.id == t.chatId } && Owned(library).find(t) == null
     }
 
     /** Отправляет трек в чат с музыкой. Заново ничего не качается: Telegram берёт свой же файл. */

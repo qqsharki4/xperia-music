@@ -1,5 +1,6 @@
 package icu.xperia.music.ui
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.material3.LoadingIndicator
 import kotlinx.coroutines.Dispatchers
 import icu.xperia.music.tg.human
@@ -184,6 +185,9 @@ private fun Home() {
             }
         }
     }
+    LaunchedEffect(Unit) { Playback.restore() }
+    // Вкладка, с которой ушли, помнит поиск, прокрутку и выбранный раздел
+    val tabs = rememberSaveableStateHolder()
     val tabBack = rememberBack(tab != 0) { tab = 0 }
     // Поле поиска под плеером или другим экраном не должно оставаться активным:
     // при возврате в приложение Android снова открыл бы ему клавиатуру
@@ -209,11 +213,13 @@ private fun Home() {
                 (fadeIn() + slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it / 24 }) togetherWith fadeOut()
             }, label = "tab") { t ->
                 Box(Modifier.fillMaxSize().statusBarsPadding()) {
-                    when (Tab.entries[t]) {
-                        Tab.Music -> LibraryScreen()
-                        Tab.Search -> SearchScreen()
-                        Tab.Stats -> StatsScreen()
-                        Tab.Settings -> SettingsScreen(open)
+                    tabs.SaveableStateProvider(t) {
+                        when (Tab.entries[t]) {
+                            Tab.Music -> LibraryScreen()
+                            Tab.Search -> SearchScreen()
+                            Tab.Stats -> StatsScreen()
+                            Tab.Settings -> SettingsScreen(open)
+                        }
                     }
                 }
             }
