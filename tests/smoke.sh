@@ -163,7 +163,14 @@ adb shell input tap 945 1827; sleep 2; adb exec-out screencap -p > out/live_queu
 adb shell input tap 400 300; sleep 3; adb exec-out screencap -p > out/live_find.png; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
 adb shell input motionevent DOWN 540 500; for y in 600 800 1000; do adb shell input motionevent MOVE 540 $y; done; adb exec-out screencap -p > out/live_pull.png
 adb shell input motionevent UP 540 1000; sleep 2; adb exec-out screencap -p > out/live_closed.png
-adb shell input tap 300 1630; sleep 3; adb exec-out screencap -p > out/live_again.png # до сворачивания была открыта очередь, она и должна вернуться
+adb shell input tap 300 1630; sleep 3; adb exec-out screencap -p > out/live_again.png
+# До сворачивания была открыта очередь, она и должна вернуться: её кнопка залита тёмным, кнопка текста бледная
+python3 - out/live_again.png <<'X' || fail "плеер забыл, что была открыта очередь"
+import sys
+from PIL import Image
+p=Image.open(sys.argv[1]).convert("L"); text,queue=p.getpixel((720,1800)),p.getpixel((900,1800))
+print("кнопки: текст",text,"очередь",queue); sys.exit(not queue+60<text)
+X
 adb shell pidof $P >/dev/null || fail "процесс умер"; adb shell "test -e $D/files/crash.txt" && fail "crash.txt"
 
 adb logcat -d > out/logcat.txt

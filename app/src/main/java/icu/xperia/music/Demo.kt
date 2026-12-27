@@ -43,6 +43,7 @@ object Demo {
         if (!file.exists()) return
         on = true
         screen = File(App.instance.filesDir, "demo_screen.txt").takeIf { it.exists() }?.readText()?.trim().orEmpty()
+        icu.xperia.music.data.Prefs.stage = when (screen) { "lyrics", "flow" -> 1; "queue" -> 2; else -> 0 }
         val a = JSONArray(file.readText())
         val tracks = List(a.length()) { Track.fromJson(a.getJSONObject(it)) }
         Library.showDemo(tracks)

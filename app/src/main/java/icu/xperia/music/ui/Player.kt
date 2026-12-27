@@ -345,7 +345,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val open = LocalOpen.current
-    var mode by rememberSaveable { mutableIntStateOf(when (Demo.screen) { "queue" -> QUEUE; "lyrics", "flow" -> LYRICS; else -> Prefs.stage }) }
+    var mode by rememberSaveable { mutableIntStateOf(Prefs.stage) }
     // Что было открыто, запоминается до следующего раза. Жест «назад» сюда не пишет: им сворачивают плеер
     fun select(to: Int) { mode = to; Prefs.stage = to }
     var settings by remember { mutableStateOf(false) }
