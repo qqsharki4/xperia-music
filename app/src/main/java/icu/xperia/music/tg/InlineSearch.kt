@@ -1,5 +1,7 @@
 package icu.xperia.music.tg
 
+import icu.xperia.music.data.Owned
+import java.util.concurrent.ConcurrentHashMap
 import icu.xperia.music.data.Prefs
 import icu.xperia.music.data.Track
 import icu.xperia.music.player.TrackFiles
@@ -20,6 +22,18 @@ data class SearchPage(val items: List<Found>, val nextOffset: String, val botBut
 /** Поиск музыки через инлайн-бота, как @bot запрос в самом Telegram. */
 object InlineSearch {
     private var cachedBot: Triple<Int, String, Long>? = null
+
+    /** Что бот уже показывал: из любимого трек уходит в чат так же, как по «+». */
+    private val seen = ConcurrentHashMap<String, Found>()
+    private fun key(t: Track) = "${t.account}/${t.uniqueId}"
+
+    /** Тот же трек в выдаче бота. Старая выдача протухает, тогда ищем заново. */
+    suspend fun find(t: Track, fresh: Boolean): Found? {
+        if (!fresh) return seen[key(t)]
+        if (t.account != Accounts.current.id) return null
+        val items = search("${t.artist} ${t.title}").items
+        return items.find { it.track?.uniqueId == t.uniqueId } ?: Owned(listOf(t)).let { one -> items.find { one.find(it.title, it.subtitle, it.track?.durationSec ?: 0) != null } }
+    }
 
     private suspend fun botId(td: TdClient): Long {
         val name = Prefs.botName.value
@@ -43,7 +57,7 @@ object InlineSearch {
                     TrackFiles.remember(track, item.audio.audio)
                     // Крошечный файл вместо трека это заглушка: настоящий придёт после отправки
                     val real = track.size == 0L || track.size > 150_000
-                    Found(account.id, r.inlineQueryId, item.id, track.title, track.artist, track.takeIf { real })
+                    Found(account.id, r.inlineQueryId, item.id, track.title, track.artist, track.takeIf { real }).also { if (real) seen[key(track)] = it }
                 }
                 is TdApi.InlineQueryResultArticle -> Found(account.id, r.inlineQueryId, item.id, item.title.orEmpty(), item.description.orEmpty(), null)
                 is TdApi.InlineQueryResultDocument -> Found(account.id, r.inlineQueryId, item.id, item.title.orEmpty(), item.description.orEmpty(), null)

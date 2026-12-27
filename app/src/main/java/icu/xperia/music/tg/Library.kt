@@ -151,8 +151,20 @@ object Library {
         return account.id == scope.account && account.target != null && !loading.value && account.chats.none { it.id == t.chatId } && Owned(library).find(t) == null
     }
 
-    /** Отправляет трек в чат с музыкой. Заново ничего не качается: Telegram берёт свой же файл. */
-    suspend fun addToChat(t: Track) = coroutineScope {
+    /** Отправляет трек в чат с музыкой через бота, точно как «+» в поиске. false: бот пока не прислал трек. */
+    suspend fun addToChat(t: Track): Boolean {
+        for (fresh in listOf(false, true)) {
+            val found = try { InlineSearch.find(t, fresh) } catch (e: TdException) { null } ?: continue
+            val track = try { InlineSearch.addToChat(found) } catch (e: TdException) { continue }
+            track?.let { Shelf.settle(t, it) }
+            return track != null
+        }
+        sendFile(t)
+        return true
+    }
+
+    /** Запасной путь, если бот трек больше не находит: Telegram берёт свой же файл, заново ничего не качается. */
+    private suspend fun sendFile(t: Track) = coroutineScope {
         val chat = Accounts.get(t.account)?.target?.id ?: throw TdException(0, "Сначала выбери чат с музыкой")
         val (td, file) = TrackFiles.resolve(t.key)
         fun mine(m: TdApi.Message) = m.chatId == chat && (m.content as? TdApi.MessageAudio)?.audio?.audio?.let { it.id == file.id || it.remote.uniqueId == t.uniqueId } == true
@@ -168,7 +180,7 @@ object Library {
         when (val u = sent.await()) {
             null -> throw TdException(0, "Telegram не ответил, проверь чат")
             is TdApi.UpdateMessageSendFailed -> throw TdException(u.error.code, u.error.message)
-            is TdApi.UpdateMessageSendSucceeded -> u.message.toTrack(t.account)?.let { Shelf.settle(it) }
+            is TdApi.UpdateMessageSendSucceeded -> u.message.toTrack(t.account)?.let { Shelf.settle(t, it) }
             else -> Unit
         }
     }

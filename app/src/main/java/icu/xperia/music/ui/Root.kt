@@ -168,7 +168,7 @@ private fun Home() {
             if (sending.add(t.uniqueId)) App.scope.launch(Dispatchers.Main) {
                 val chat = Accounts.get(t.account)?.target?.title.orEmpty()
                 toast("Добавляю в «$chat»…")
-                try { Library.addToChat(t); toast("Добавлено в «$chat»") } catch (e: Exception) { toast(e.human()) } finally { sending.remove(t.uniqueId) }
+                try { toast(if (Library.addToChat(t)) "Добавлено в «$chat»" else "Отправил в чат, но бот пока не прислал трек") } catch (e: Exception) { toast(e.human()) } finally { sending.remove(t.uniqueId) }
             }
         }
     }
