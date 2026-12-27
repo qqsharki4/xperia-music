@@ -1,5 +1,6 @@
 package icu.xperia.music.ui
 
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -93,7 +94,7 @@ internal fun LyricsPane(track: Track, clock: PlayClock, c: PlayerColors, onSourc
             catch (e: Exception) { LyricsState.Failed(e.message ?: "Нет связи") }
     }
     when (val f = found) {
-        LyricsState.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner(52.dp) }
+        LyricsState.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
         is LyricsState.Failed -> Message("Текст не загрузился", "Проверь интернет") { TextButton({ attempt++ }) { Text("Повторить") } }
         is LyricsState.Ready -> {
             val l = f.lyrics

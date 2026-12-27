@@ -1,5 +1,6 @@
 package icu.xperia.music.ui
 
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -91,7 +92,7 @@ private fun Source(name: String, about: String?, sample: String, on: Boolean, on
             Text(about ?: "Ищу…", color = c.onSurfaceVariant, style = t.bodyMedium)
             if (sample.isNotEmpty()) Text(sample, color = c.onSurfaceVariant, style = t.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (about == null) Spinner(24.dp)
+        if (about == null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         else if (on) Icon(Icons.Rounded.Check, "Выбрано", tint = c.primary)
     }
 }

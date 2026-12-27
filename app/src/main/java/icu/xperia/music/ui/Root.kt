@@ -1,5 +1,6 @@
 package icu.xperia.music.ui
 
+import androidx.compose.material3.LoadingIndicator
 import kotlinx.coroutines.Dispatchers
 import icu.xperia.music.tg.human
 import icu.xperia.music.data.Shelf
@@ -116,7 +117,7 @@ fun Root() {
                         if (picking) ChatPicker(first = true) { picking = false } else Home()
                     }
                     state == null || state is TdApi.AuthorizationStateClosing || state is TdApi.AuthorizationStateClosed ||
-                        state is TdApi.AuthorizationStateLoggingOut -> Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner(56.dp) }
+                        state is TdApi.AuthorizationStateLoggingOut -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
                     else -> LoginScreen(state)
                 }
             }

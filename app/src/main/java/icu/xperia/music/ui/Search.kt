@@ -1,5 +1,6 @@
 package icu.xperia.music.ui
 
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -148,7 +149,7 @@ fun SearchScreen() {
                             .background(if (status == true) c.primary else c.secondaryContainer).size(44.dp), Alignment.Center) {
                             when (status) {
                                 null -> Icon(Icons.Rounded.Add, "Добавить в мою музыку", tint = c.onSecondaryContainer)
-                                false -> Spinner(28.dp)
+                                false -> LoadingIndicator(Modifier.size(32.dp))
                                 true -> Icon(Icons.Rounded.Check, "Добавлено", tint = c.onPrimary)
                             }
                         }
