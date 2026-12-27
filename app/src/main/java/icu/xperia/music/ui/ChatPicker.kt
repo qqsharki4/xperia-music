@@ -1,5 +1,6 @@
 package icu.xperia.music.ui
 
+import androidx.compose.foundation.layout.statusBarsPadding
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -106,13 +107,17 @@ fun ChatPicker(first: Boolean, onDone: () -> Unit) {
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("Где моя музыка?") }, navigationIcon = {
-                if (!first) IconButton(onDone) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") }
-            })
+            Column(Modifier.statusBarsPadding()) {
+                if (first) {
+                    Text("Где твоя музыка?", Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp), style = MaterialTheme.typography.displaySmall)
+                    Text("Отметь чаты и каналы с треками. Потом их можно поменять в настройках", Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 8.dp),
+                        style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else Header("Где моя музыка?", onDone)
+            }
         },
         bottomBar = {
-            if (first) Button(onDone, Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), enabled = selected.isNotEmpty()) {
-                Text(if (selected.isEmpty()) "Отметь хотя бы один чат" else "Готово, чатов: ${selected.size}")
+            if (first) Box(Modifier.navigationBarsPadding().padding(vertical = 16.dp)) {
+                BigButton(if (selected.isEmpty()) "Отметь хотя бы один чат" else "Готово, ${plural(selected.size, "чат", "чата", "чатов")}", selected.isNotEmpty(), onClick = onDone)
             }
         },
     ) { padding ->

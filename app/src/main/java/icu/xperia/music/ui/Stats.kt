@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.runtime.key
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
@@ -102,7 +103,8 @@ fun hours(ms: Long): String {
 fun StatsScreen() {
     var period by rememberSaveable { mutableIntStateOf(0) }
     val state by Playback.state.collectAsState()
-    val all by produceState<List<Play>?>(null, state.track?.key, state.playing) { value = withContext(Dispatchers.IO) { History.since(0) } }
+    val changes by History.changes.collectAsState()
+    val all by produceState<List<Play>?>(null, state.track?.key, state.playing, changes) { value = withContext(Dispatchers.IO) { History.since(0) } }
     val plays = all ?: return
     val today = LocalDate.now()
     val from = when (period) { 0 -> today.minusDays(6); 1 -> today.minusDays(29); 2 -> today.withDayOfMonth(1).minusMonths(11); else -> null }
@@ -119,6 +121,7 @@ fun StatsScreen() {
         }
         if (plays.isEmpty()) {
             Message("Пока нечего считать", "Включи музыку, и здесь появятся цифры. Считается только реально прослушанное время", Modifier.heightIn(max = 360.dp))
+            GroupRow(0, 1, "Перенести статистику", "Из плагина Max Music Stats или с другого телефона", onClick = { open("transfer") }, leading = { Badge(Icons.Rounded.SyncAlt) })
             return@Column
         }
         Spacer(Modifier.height(8.dp))
@@ -158,7 +161,7 @@ fun StatsScreen() {
         Heading("Когда ты слушаешь")
         val hour = n.byHour.indices.maxBy { n.byHour[it] }
         val part = when (hour) { in 5..11 -> "утром"; in 12..17 -> "днём"; in 18..22 -> "вечером"; else -> "ночью" }
-        Card(c.surfaceContainer) {
+        if (n.byHour.any { it > 0 }) Card(c.surfaceContainer) {
             Text("Чаще всего $part, около $hour:00", style = MaterialTheme.typography.titleMedium)
             Chart(n.byHour.mapIndexed { i, ms -> Bar(if (i % 6 == 0) "$i:00" else "", ms, "") }, hour, c.onSurface)
         }
@@ -176,7 +179,8 @@ fun StatsScreen() {
             }
         }
         Heading("Всё, что играло")
-        GroupRow(0, 1, "История", "По дням, с ${plays.first().day().pretty()}", onClick = { open("history") }, leading = { Badge(Icons.Rounded.History) })
+        GroupRow(0, 2, "История", "По дням, с ${plays.first().day().pretty()}", onClick = { open("history") }, leading = { Badge(Icons.Rounded.History) })
+        GroupRow(1, 2, "Перенести статистику", "В плагин Max Music Stats, из него или на другой телефон", onClick = { open("transfer") }, leading = { Badge(Icons.Rounded.SyncAlt) })
     }
 }
 
@@ -203,7 +207,7 @@ fun HistoryScreen(onBack: () -> Unit) {
             }
             itemsIndexed(list, key = { _, p -> p.id }) { i, p ->
                 val t = byName[p.artist to p.title]
-                val at = Instant.ofEpochMilli(p.startedAt).atZone(ZONE).format(DateTimeFormatter.ofPattern("HH:mm"))
+                val at = if (!p.timed) "из файла" else Instant.ofEpochMilli(p.startedAt).atZone(ZONE).format(DateTimeFormatter.ofPattern("HH:mm"))
                 GroupRow(i, list.size, p.title, "${p.artist} · $at" + if (p.counted) "" else " · не дослушано", onClick = { t?.let { Playback.tap(listOf(it), 0) } },
                     leading = { if (t != null) Cover(t, RoundedCornerShape(16.dp), Modifier.size(48.dp)) else Badge(Icons.Rounded.MusicNote, RoundedCornerShape(16.dp), size = 48.dp) })
             }

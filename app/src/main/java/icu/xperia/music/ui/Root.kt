@@ -104,6 +104,8 @@ fun Root() {
                 val auth by td.auth.collectAsState()
                 val state = auth
                 when {
+                    Demo.screen == "login:chats" -> ChatPicker(first = true) {}
+                    Demo.login != null -> LoginScreen(Demo.login!!)
                     Demo.on -> Home()
                     state is TdApi.AuthorizationStateReady -> {
                         var picking by remember { mutableStateOf(account.chats.isEmpty()) }
@@ -198,6 +200,7 @@ private fun Home() {
                             "playlist" -> PlaylistScreen(value.toLong(), close)
                             "fill" -> FillScreen(value.toLong(), close)
                             "history" -> HistoryScreen(close)
+                            "transfer" -> TransferScreen(close)
                         }
                     }
                 }

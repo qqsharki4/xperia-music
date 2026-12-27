@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -83,9 +84,10 @@ fun SettingsScreen(open: (String) -> Unit) {
         }
         Row(accounts.size, accounts.size + 1, "Добавить аккаунт", "Со своими ключами, прокси и чатами", Icons.Rounded.PersonAdd) { Accounts.add() }
         Heading("Музыка")
-        Row(0, 3, "Где моя музыка", account.chats.joinToString { it.title }.ifEmpty { "Чаты не выбраны" }, Icons.Rounded.LibraryMusic) { open("chat") }
-        Row(1, 3, "Бот для поиска", "@$bot", Icons.Rounded.SmartToy) { dialog = "bot" }
-        Row(2, 3, "Плагины", "Скробблеры и всё, что напишут на Python", Icons.Rounded.Extension) { open("plugins") }
+        Row(0, 4, "Где моя музыка", account.chats.joinToString { it.title }.ifEmpty { "Чаты не выбраны" }, Icons.Rounded.LibraryMusic) { open("chat") }
+        Row(1, 4, "Бот для поиска", "@$bot", Icons.Rounded.SmartToy) { dialog = "bot" }
+        Row(2, 4, "Плагины", "Скробблеры и всё, что напишут на Python", Icons.Rounded.Extension) { open("plugins") }
+        Row(3, 4, "Перенос статистики", "Max Music Stats и другой телефон", Icons.Rounded.SyncAlt) { open("transfer") }
         Heading("Связь и память")
         Row(0, 3, "Прокси", "Только для «${account.label}»", Icons.Rounded.VpnKey) { open("proxy") }
         Row(1, 3, "Очистить скачанное", cache, Icons.Rounded.CleaningServices) { dialog = "cache" }

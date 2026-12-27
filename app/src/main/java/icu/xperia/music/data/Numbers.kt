@@ -38,10 +38,10 @@ data class Numbers(
                 else all.filter { val d = days.getValue(it); d < from && d >= from.minusDays(length) }.sumOf { it.listenedMs }
             val counted = plays.filter { it.counted }
             // Трек, который играет прямо сейчас, ещё не пропущен
-            val finished = plays.filter { it.counted || it.startedAt + it.durationSec * 1000L < now }
+            val finished = plays.filter { it.timed }.filter { it.counted || it.startedAt + it.durationSec * 1000L < now }
             val hours = LongArray(24); val week = LongArray(7)
             plays.forEach { p ->
-                hours[Instant.ofEpochMilli(p.startedAt).atZone(zone).hour] += p.listenedMs
+                if (p.timed) hours[Instant.ofEpochMilli(p.startedAt).atZone(zone).hour] += p.listenedMs
                 week[days.getValue(p).dayOfWeek.value - 1] += p.listenedMs
             }
             val byDay = plays.groupBy { days.getValue(it) }.mapValues { (_, v) -> v.sumOf { it.listenedMs } }

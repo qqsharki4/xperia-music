@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import icu.xperia.music.App
 import icu.xperia.music.data.AlbumTag
+import icu.xperia.music.data.Prefs
 import icu.xperia.music.data.Shelf
 import icu.xperia.music.data.Track
 import icu.xperia.music.tg.Library
@@ -56,12 +57,19 @@ object Playback {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build().also {
+                // До слушателя: он обращается к самому плееру, а тот ещё создаётся
+                it.repeatMode = Prefs.repeat
+                it.shuffleModeEnabled = Prefs.shuffle
+                state.update { s -> s.copy(repeat = Prefs.repeat, shuffle = Prefs.shuffle) }
                 it.addListener(listener)
                 PlayTracker.attach(it)
             }
     }
 
     private val listener = object : Player.Listener {
+        override fun onRepeatModeChanged(repeatMode: Int) { Prefs.repeat = repeatMode }
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { Prefs.shuffle = shuffleModeEnabled }
+
         override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
             if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) Rhythm.jumped()
             // Мелкие поправки внутри самого плеера не перемотка

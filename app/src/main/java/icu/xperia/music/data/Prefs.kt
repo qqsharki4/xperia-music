@@ -36,6 +36,15 @@ object Prefs {
         get() = p.getInt("stage", 0)
         set(value) = p.edit { putInt("stage", value) }
 
+    /** Повтор и перемешивание переживают перезапуск. */
+    var repeat: Int
+        get() = p.getInt("repeat", 0)
+        set(value) = p.edit { putInt("repeat", value) }
+
+    var shuffle: Boolean
+        get() = p.getBoolean("shuffle", false)
+        set(value) = p.edit { putBoolean("shuffle", value) }
+
     fun setGlow(on: Boolean) { p.edit { putBoolean("glow", on) }; glow.value = on }
     fun setFill(mode: Int) { p.edit { putInt("fill", mode) }; fill.value = mode }
 

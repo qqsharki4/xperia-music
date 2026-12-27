@@ -67,12 +67,12 @@ fi
 if [ $PART != live ]; then
 for theme in yes no; do
   adb shell cmd uimode night $theme >/dev/null
-  for s in 0 1 2 3 player queue lyrics albums playlists artists "layer:album/плёнка|лето в осаке" layer:playlist/2 "layer:artist/Лето в Осаке" layer:fill/3 layer:history proxy plugins scan; do
-    [ $theme = no ] && case $s in 0|2|player|lyrics) ;; *) continue;; esac
+  for s in 0 1 2 3 player queue lyrics albums playlists artists "layer:album/плёнка|лето в осаке" layer:playlist/2 "layer:artist/Лето в Осаке" layer:fill/3 layer:history layer:transfer proxy plugins scan login:phone login:code login:password login:qr login:chats; do
+    [ $theme = no ] && case $s in 0|2|player|lyrics|login:phone) ;; *) continue;; esac
     adb shell am force-stop $P
     adb shell "echo '$s' > $D/files/demo_screen.txt; chown -R $U:$U $D/shared_prefs $D/files $D/databases; restorecon -RF $D"
     launch 5
-    n=$(echo "$s" | sed 's/layer://; s#/.*##')
+    n=$(echo "$s" | sed 's/layer://; s/:/_/; s#/.*##')
     adb exec-out screencap -p > "out/demo_${n}_night_$theme.png"
     if [ $s = scan ]; then for k in 1 2 3 4 5 6 7 8; do adb exec-out screencap -p > out/scan_$k.png; sleep 1; done; fi
     case $s in layer:playlist/2) adb shell input swipe 400 1500 400 1500 900; sleep 2; adb exec-out screencap -p > out/demo_menu.png;; esac
@@ -140,6 +140,10 @@ adb shell am force-stop $P
 adb shell "echo focus > $D/files/demo_screen.txt; chown -R $U:$U $D/files; restorecon -RF $D"
 launch 3
 until_state PLAYING || fail "музыка не включилась"
+# Повтор и перемешивание, включённые до перезапуска, остались включены
+sleep 1; adb shell dumpsys notification --noredact | grep -A60 "pkg=$P" > out/notification3.txt
+grep -q "Повтор: вся очередь" out/notification3.txt || fail "повтор забылся после перезапуска"
+grep -q "Вперемешку: включено" out/notification3.txt || fail "перемешивание забылось после перезапуска"
 until_state PAUSED || fail "звук не перехватился"
 adb shell input keyevent KEYCODE_MEDIA_PLAY; sleep 1; [ "$(playing)" = state=PLAYING ] || fail "кнопка на наушниках не вернула звук с одного раза"
 until_state PAUSED || fail "звук не перехватился второй раз"
@@ -148,7 +152,8 @@ adb shell input tap 794 1630; sleep 1; [ "$(playing)" = state=PLAYING ] || fail 
 # Большой плеер вживую: обложка едет за пальцем, смахивание включает следующий, текст течёт, меню и перемотка работают
 title() { adb shell dumpsys media_session | grep -A40 "package=$P" | grep -m1 -oP 'description=\K[^,]+'; }
 adb shell am force-stop $P
-adb shell "echo flow > $D/files/demo_screen.txt; chown -R $U:$U $D/files; restorecon -RF $D"
+adb push settings.xml $D/shared_prefs/ >/dev/null # дальше без повтора и перемешивания
+adb shell "echo flow > $D/files/demo_screen.txt; chown -R $U:$U $D/files $D/shared_prefs; restorecon -RF $D"
 launch 7
 for k in 1 2 3; do adb exec-out screencap -p > out/flow_$k.png; done
 adb shell input tap 770 1827; sleep 2; adb exec-out screencap -p > out/live_cover.png
@@ -187,7 +192,7 @@ adb shell pidof $P >/dev/null || fail "процесс умер"; adb shell "test
 
 if [ $PART != screens ]; then
 # Поиск в большом плеере: найденный трек включается, а очередь остаётся целой
-adb shell input tap 300 1630; sleep 3; adb shell input tap 400 300; sleep 2; adb shell input text tidal; sleep 2; adb exec-out screencap -p > out/find_typed.png
+adb shell input tap 300 1630; sleep 3; adb shell input tap 945 1827; sleep 2; adb shell input tap 400 300; sleep 2; adb shell input text tidal; sleep 2; adb exec-out screencap -p > out/find_typed.png
 tap Tidal find; sleep 3; adb exec-out screencap -p > out/find_done.png
 [ "$(title)" = Tidal ] || fail "найденный в плеере трек не включился: $(title)"
 adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'Трек 12 из 12' || fail "после поиска в плеере очередь обрезалась"

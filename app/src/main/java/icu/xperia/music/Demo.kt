@@ -17,6 +17,15 @@ object Demo {
     var screen = ""
         private set
 
+    /** Шаги входа с вымышленными данными. */
+    val login: TdApi.AuthorizationState? get() = when (screen) {
+        "login:phone" -> TdApi.AuthorizationStateWaitPhoneNumber()
+        "login:code" -> TdApi.AuthorizationStateWaitCode(TdApi.AuthenticationCodeInfo("70000000000", TdApi.AuthenticationCodeTypeTelegramMessage(5), TdApi.AuthenticationCodeTypeSms(5), 60))
+        "login:password" -> TdApi.AuthorizationStateWaitPassword("кличка кота", false, false, "")
+        "login:qr" -> TdApi.AuthorizationStateWaitOtherDeviceConfirmation("tg://login?token=demo-demo-demo-demo-demo-demo")
+        else -> null
+    }
+
     /** Экран поверх вкладок, например layer:history. */
     val layer: String? get() = when {
         screen == "back" -> "history"

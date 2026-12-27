@@ -1,5 +1,7 @@
 package icu.xperia.music.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -78,9 +80,7 @@ fun ProxyScreen(onBack: () -> Unit) {
     }
     LaunchedEffect(Unit) { act {} }
 
-    Scaffold(topBar = {
-        TopAppBar(title = { Text("Прокси") }, navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") } })
-    }) { padding ->
+    Scaffold(topBar = { Box(Modifier.statusBarsPadding()) { Header("Прокси", onBack) } }) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -124,15 +124,14 @@ fun ProxyScreen(onBack: () -> Unit) {
                 }
             }
             if (kind == 0) {
-                OutlinedTextField(link, { link = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(20.dp), label = { Text("tg://proxy… или t.me/proxy…") })
+                Input(link, "tg://proxy… или t.me/proxy…", single = false) { link = it }
             } else {
-                OutlinedTextField(host, { host = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(20.dp), label = { Text("Сервер") }, singleLine = true)
-                OutlinedTextField(port, { port = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(20.dp), label = { Text("Порт") }, singleLine = true)
-                if (kind != 1) OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(20.dp), label = { Text("Логин, если есть") }, singleLine = true)
-                OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(20.dp), singleLine = true,
-                    label = { Text(if (kind == 1) "Секрет" else "Пароль, если есть") })
+                Input(host, "Сервер") { host = it }
+                Input(port, "Порт") { port = it }
+                if (kind != 1) Input(user, "Логин, если есть") { user = it }
+                Input(pass, if (kind == 1) "Секрет" else "Пароль, если есть") { pass = it }
             }
-            Button({
+            BigButton("Добавить и включить", if (kind == 0) link.isNotBlank() else host.isNotBlank() && port.isNotBlank()) {
                 act {
                     val proxy = if (kind == 0) {
                         val target = td.send<TdApi.InternalLinkType>(TdApi.GetInternalLinkType(link.trim()))
@@ -148,8 +147,6 @@ fun ProxyScreen(onBack: () -> Unit) {
                     td.send(TdApi.AddProxy(proxy, true, ""))
                     link = ""; host = ""; port = ""; user = ""; pass = ""
                 }
-            }, Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 56.dp), enabled = if (kind == 0) link.isNotBlank() else host.isNotBlank() && port.isNotBlank()) {
-                Text("Добавить и включить")
             }
         }
     }
