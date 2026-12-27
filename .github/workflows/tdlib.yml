@@ -1,0 +1,49 @@
+name: TDLib
+# Собирает TDLib для arm64 один раз и кладёт в релиз. Приложение берёт готовое оттуда.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/tdlib.yml]
+permissions:
+  contents: write
+env:
+  TD_COMMIT: 61f2c63ee8aa0020f00d1d937b3eefb47a466767
+  TD_TAG: tdlib-1.8.73
+  NDK: 23.2.8568313
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq gperf php-cli ninja-build
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Sources
+        run: |
+          git init -q td && cd td
+          git fetch -q --depth 1 https://github.com/tdlib/td.git "$TD_COMMIT"
+          git checkout -q FETCH_HEAD
+          sed -i 's/^for ABI in arm64-v8a armeabi-v7a x86_64 x86 ; do/for ABI in arm64-v8a ; do/' example/android/build-openssl.sh
+      - name: SDK
+        working-directory: td/example/android
+        run: ./fetch-sdk.sh SDK "$NDK"
+      - name: OpenSSL
+        working-directory: td/example/android
+        run: ./build-openssl.sh SDK "$NDK" third-party/openssl
+      - name: TDLib
+        working-directory: td/example/android
+        run: ./build-tdlib.sh SDK "$NDK" third-party/openssl c++_static Java 26 arm64-v8a
+      - name: Pack
+        run: |
+          mkdir -p out && cd td/example/android/tdlib
+          rm -rf javadoc
+          find . -name '*.so' -exec ls -l {} +
+          tar czf "$GITHUB_WORKSPACE/out/tdlib-arm64.tar.gz" java libs/arm64-v8a/*.so
+          cd "$GITHUB_WORKSPACE/out" && sha256sum tdlib-arm64.tar.gz | tee tdlib-arm64.tar.gz.sha256
+      - name: Release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create "$TD_TAG" out/* -R "$GITHUB_REPOSITORY" --title "TDLib 1.8.73 (arm64)" --notes "Built from tdlib/td@$TD_COMMIT"
