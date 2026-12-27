@@ -5,10 +5,13 @@ import icu.xperia.music.data.Track
 import icu.xperia.music.tg.Chats
 import icu.xperia.music.tg.Accounts
 import icu.xperia.music.tg.TdClient
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.ConcurrentHashMap
 
 /** Находит файл TDLib по треку. Номера файлов живут только до перезапуска, поэтому на диск их не пишем. */
+@OptIn(UnstableApi::class)
 object TrackFiles {
     private val fileIds = ConcurrentHashMap<String, Int>()
     private val remoteIds = ConcurrentHashMap<String, String>()
@@ -29,7 +32,7 @@ object TrackFiles {
             val content = td.send(TdApi.GetMessage(chat, message)).content
             (content as? TdApi.MessageAudio)?.audio?.audio ?: error("В сообщении больше нет трека")
         } else {
-            td.send(TdApi.GetRemoteFile(remoteIds[key] ?: error("Трек из поиска устарел"), TdApi.FileTypeAudio()))
+            td.send(TdApi.GetRemoteFile(remoteIds[key] ?: CoverLoader.tracks[key]?.remoteId ?: error("Трек из поиска устарел"), TdApi.FileTypeAudio()))
         }
         fileIds[key] = file.id
         return td to file

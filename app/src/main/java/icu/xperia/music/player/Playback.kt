@@ -14,6 +14,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import icu.xperia.music.App
+import icu.xperia.music.data.AlbumTag
+import icu.xperia.music.data.Shelf
 import icu.xperia.music.data.Track
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -70,6 +72,13 @@ object Playback {
             }
         }
 
+        /** Альбом из тегов играющего файла запоминаем: так полка пополняется сама. */
+        override fun onMediaMetadataChanged(metadata: MediaMetadata) {
+            val t = player.currentMediaItem?.track ?: return
+            val album = metadata.albumTitle?.toString()?.trim().orEmpty()
+            if (album.isNotEmpty()) Shelf.saveTag(t, AlbumTag(album, metadata.albumArtist?.toString()?.trim().orEmpty(), metadata.trackNumber ?: 0))
+        }
+
         override fun onPlayerError(error: PlaybackException) {
             state.update { it.copy(error = error.cause?.message ?: error.message) }
         }
@@ -91,6 +100,12 @@ object Playback {
         player.setMediaItems(queue.map(::item), index, 0)
         player.prepare()
         player.play()
+    }
+
+    /** Нажатие на трек в списке: играющий ставит на паузу и продолжает, любой другой включает. */
+    fun tap(queue: List<Track>, index: Int) {
+        val current = player.currentMediaItem?.track
+        if (current != null && current.key == queue.getOrNull(index)?.key && player.playbackState != Player.STATE_ENDED) toggle() else play(queue, index)
     }
 
     fun shuffleAll(queue: List<Track>) {

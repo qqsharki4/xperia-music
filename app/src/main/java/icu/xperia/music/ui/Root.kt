@@ -1,6 +1,8 @@
 package icu.xperia.music.ui
 
-import androidx.activity.compose.BackHandler
+import icu.xperia.music.data.Track
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -11,7 +13,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -126,11 +127,15 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Settings("Настройки", Icons.Rounded.Settings),
 }
 
+/** Экраны со списками треков: под ними остаётся мини-плеер. */
+private fun withPlayer(screen: String) = screen.substringBefore('/') in setOf("album", "artist", "playlist", "fill", "history")
+
 @Composable
 private fun Home() {
     var tab by rememberSaveable { mutableIntStateOf(Demo.screen.toIntOrNull() ?: 0) }
-    var screen by rememberSaveable { mutableStateOf(Demo.screen.takeIf { it == "proxy" || it == "plugins" }.orEmpty()) }
-    var playerOpen by rememberSaveable { mutableStateOf(Demo.screen == "player" || Demo.screen == "queue") }
+    var stack by rememberSaveable { mutableStateOf(Demo.layer?.let { listOf(it) } ?: emptyList()) }
+    var playerOpen by rememberSaveable { mutableStateOf(Demo.screen in setOf("player", "queue", "lyrics")) }
+    var adding by remember { mutableStateOf<List<Track>?>(null) }
     var bottom by remember { mutableStateOf(0.dp) }
     val state by Playback.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
@@ -139,44 +144,59 @@ private fun Home() {
     val toast: (String) -> Unit = remember {
         { text -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) } }
     }
-    BackHandler(tab != 0) { tab = 0 }
+    val open: (String) -> Unit = remember { { if (stack.lastOrNull() != it) stack = stack + it } }
+    val addTo: (List<Track>) -> Unit = remember { { adding = it } }
+    val tabBack = rememberBack(tab != 0) { tab = 0 }
     if (Demo.screen == "play") LaunchedEffect(Unit) { Playback.play(Library.tracks.value, 1) }
-    CompositionLocalProvider(LocalToast provides toast, LocalBottom provides bottom) {
+    CompositionLocalProvider(LocalToast provides toast, LocalBottom provides bottom, LocalOpen provides open, LocalAddTo provides addTo) {
         Box(Modifier.fillMaxSize()) {
-            when (screen) {
-                "chat" -> ChatPicker(first = false) { screen = "" }
-                "proxy" -> ProxyScreen { screen = "" }
-                "plugins" -> PluginsScreen { screen = "" }
-                else -> {
-                    AnimatedContent(tab, transitionSpec = {
-                        (fadeIn() + slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it / 24 }) togetherWith fadeOut()
-                    }, label = "tab") { t ->
-                        Box(Modifier.fillMaxSize().statusBarsPadding()) {
-                            when (Tab.entries[t]) {
-                                Tab.Music -> LibraryScreen()
-                                Tab.Search -> SearchScreen()
-                                Tab.Stats -> StatsScreen()
-                                Tab.Settings -> SettingsScreen { screen = it }
-                            }
-                        }
-                    }
-                    val back = MaterialTheme.colorScheme.background
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom).background(Brush.verticalGradient(listOf(Color.Transparent, back.copy(alpha = 0.92f), back))))
-                    Column(
-                        Modifier.align(Alignment.BottomCenter).onSizeChanged { bottom = with(density) { it.height.toDp() } }
-                            .navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 10.dp),
-                        Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
-                    ) {
-                        AnimatedVisibility(state.track != null) { MiniPlayer(state) { playerOpen = true } }
-                        NavBar(tab) { tab = it }
+            AnimatedContent(tab, Modifier.follow(tabBack), transitionSpec = {
+                (fadeIn() + slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it / 24 }) togetherWith fadeOut()
+            }, label = "tab") { t ->
+                Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                    when (Tab.entries[t]) {
+                        Tab.Music -> LibraryScreen()
+                        Tab.Search -> SearchScreen()
+                        Tab.Stats -> StatsScreen()
+                        Tab.Settings -> SettingsScreen(open)
                     }
                 }
             }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (screen.isEmpty()) bottom else 24.dp))
-            AnimatedVisibility(
-                playerOpen && state.track != null,
-                enter = slideInVertically(spring(0.85f, Spring.StiffnessMediumLow)) { it }, exit = slideOutVertically(spring(1f, Spring.StiffnessMediumLow)) { it },
-            ) { PlayerScreen(state) { playerOpen = false } }
+            stack.forEachIndexed { i, entry ->
+                key(i, entry) {
+                    Layer(onClosed = { stack = stack.filterIndexed { n, _ -> n != i } }) { close ->
+                        val value = entry.substringAfter('/', "")
+                        when (entry.substringBefore('/')) {
+                            "chat" -> ChatPicker(first = false, close)
+                            "proxy" -> ProxyScreen(close)
+                            "plugins" -> PluginsScreen(value.ifEmpty { null }, { open("plugins/$it") }, close)
+                            "album" -> AlbumScreen(value, close)
+                            "artist" -> ArtistScreen(value, close)
+                            "playlist" -> PlaylistScreen(value.toLong(), close)
+                            "fill" -> FillScreen(value.toLong(), close)
+                            "history" -> HistoryScreen(close)
+                        }
+                    }
+                }
+            }
+            val top = stack.lastOrNull()
+            val bar = top == null || withPlayer(top)
+            val back = MaterialTheme.colorScheme.background
+            if (bar && (top == null || state.track != null))
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom).background(Brush.verticalGradient(listOf(Color.Transparent, back.copy(alpha = 0.92f), back))))
+            Column(
+                Modifier.align(Alignment.BottomCenter).onSizeChanged { bottom = with(density) { it.height.toDp() } }
+                    .navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                AnimatedVisibility(bar && state.track != null) { MiniPlayer(state) { playerOpen = true } }
+                AnimatedVisibility(top == null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    Box(Modifier.padding(top = 8.dp)) { NavBar(tab) { tab = it } }
+                }
+            }
+            if (playerOpen && state.track != null) Layer(vertical = true, onClosed = { playerOpen = false }) { close -> PlayerScreen(state, close) }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (bar && !playerOpen) bottom else 24.dp))
+            adding?.let { AddToSheet(it) { adding = null } }
         }
     }
 }

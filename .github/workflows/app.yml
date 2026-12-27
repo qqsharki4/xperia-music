@@ -35,7 +35,7 @@ jobs:
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           export KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
-          ./gradlew :app:assembleRelease --stacktrace
+          ./gradlew :app:testReleaseUnitTest :app:assembleRelease --stacktrace
           "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
           ls -l app/build/outputs/apk/release/
       - uses: actions/upload-artifact@v4

@@ -1,0 +1,294 @@
+package icu.xperia.music.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import icu.xperia.music.data.History
+import icu.xperia.music.data.Playlist
+import icu.xperia.music.data.Shelf
+import icu.xperia.music.data.Track
+import icu.xperia.music.player.Playback
+import icu.xperia.music.tg.Library
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Открыть экран поверх: album/…, artist/…, playlist/…, fill/…, history. */
+val LocalOpen = staticCompositionLocalOf<(String) -> Unit> { {} }
+
+/** Показать выбор плейлиста для этих треков. */
+val LocalAddTo = staticCompositionLocalOf<(List<Track>) -> Unit> { {} }
+
+/** Пункты меню, общие для трека в любом списке. */
+@Composable
+fun TrackMenu(t: Track, close: () -> Unit, extra: @Composable () -> Unit = {}) {
+    val toast = LocalToast.current
+    val open = LocalOpen.current
+    val addTo = LocalAddTo.current
+    val lists by Shelf.playlists.collectAsState()
+    val tags by Shelf.tags.collectAsState()
+    val library by Library.tracks.collectAsState()
+    val liked = lists.find { it.id == Shelf.FAVORITES }?.tracks.orEmpty().any { it.uniqueId == t.uniqueId }
+    Item("Играть следующим") { Playback.playNext(t); close(); toast("Сыграет следующим") }
+    Item("В конец очереди") { Playback.enqueue(t); close(); toast("Добавлено в очередь") }
+    Item("В плейлист") { close(); addTo(listOf(t)) }
+    Item(if (liked) "Убрать из любимого" else "В любимое") { Shelf.toggleFavorite(t); close() }
+    if (!tags[t.uniqueId]?.album.isNullOrBlank()) Item("Альбом") {
+        close()
+        Shelf.albums(library, tags).find { a -> a.tracks.any { it.uniqueId == t.uniqueId } }?.let { open("album/${it.key}") }
+    }
+    if (library.any { Shelf.mainArtist(it.artist).equals(Shelf.mainArtist(t.artist), true) }) Item("Исполнитель") { close(); open("artist/${Shelf.mainArtist(t.artist)}") }
+    extra()
+}
+
+/** Обложка плейлиста: четыре первые картинки или одна. */
+@Composable
+fun Mosaic(tracks: List<Track>, shape: Shape, modifier: Modifier, favorites: Boolean = false) {
+    val c = MaterialTheme.colorScheme
+    Box(modifier.clip(shape).background(if (favorites) c.tertiaryContainer else c.secondaryContainer), Alignment.Center) {
+        val four = tracks.distinctBy { it.uniqueId }.take(4)
+        when {
+            favorites -> Icon(Icons.Rounded.Favorite, null, Modifier.fillMaxSize(0.45f), c.onTertiaryContainer)
+            four.isEmpty() -> Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, Modifier.fillMaxSize(0.45f), c.onSecondaryContainer)
+            four.size < 4 -> Cover(four[0], shape, Modifier.fillMaxSize())
+            else -> Column { four.chunked(2).forEach { pair -> Row(Modifier.weight(1f)) { pair.forEach { Cover(it, RoundedCornerShape(0.dp), Modifier.weight(1f).fillMaxSize()) } } } }
+        }
+    }
+}
+
+/** Общий вид альбома, исполнителя и плейлиста. */
+@Composable
+private fun CollectionScreen(
+    title: String, subtitle: String, tracks: List<Track>, onBack: () -> Unit, cover: @Composable (Modifier) -> Unit,
+    actions: @Composable RowScope.() -> Unit = {}, onSubtitle: (() -> Unit)? = null, before: @Composable () -> Unit = {}, empty: @Composable () -> Unit = {},
+    extra: @Composable (Int, Track, () -> Unit) -> Unit = { _, _, _ -> },
+) {
+    val c = MaterialTheme.colorScheme
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = LocalBottom.current + 24.dp)) {
+        item {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Round(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", false, onBack)
+                    Box(Modifier.weight(1f))
+                    actions()
+                }
+                cover(Modifier.fillMaxWidth(0.6f).aspectRatio(1f))
+                Text(title, Modifier.padding(top = 18.dp), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, Modifier.padding(top = 4.dp).then(if (onSubtitle != null) Modifier.bouncy(RoundedCornerShape(8.dp), onClick = onSubtitle) else Modifier),
+                    style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
+                if (tracks.isNotEmpty()) Row(Modifier.padding(vertical = 16.dp), Arrangement.spacedBy(8.dp)) {
+                    Tile(Icons.Rounded.PlayArrow, "Играть", Modifier.weight(1f), strong = true) { Playback.player.shuffleModeEnabled = false; Playback.play(tracks, 0) }
+                    Tile(Icons.Rounded.Shuffle, "Вперемешку", Modifier.weight(1f)) { Playback.shuffleAll(tracks) }
+                }
+            }
+        }
+        item { before() }
+        if (tracks.isEmpty()) item { empty() }
+        itemsIndexed(tracks) { i, t -> TrackRow(t, i, tracks.size, { Playback.tap(tracks, i) }) { close -> TrackMenu(t, close) { extra(i, t, close) } } }
+    }
+}
+
+private fun summary(tracks: List<Track>) = "${plural(tracks.size, "трек", "трека", "треков")} · ${hours(tracks.sumOf { it.durationSec * 1000L })}"
+
+@Composable
+fun AlbumScreen(key: String, onBack: () -> Unit) {
+    val library by Library.tracks.collectAsState()
+    val tags by Shelf.tags.collectAsState()
+    val open = LocalOpen.current
+    val album = remember(library, tags, key) { Shelf.albums(library, tags).find { it.key == key } }
+    if (album == null) { Message("Альбома больше нет", "Его треки удалены из чатов") { TextButton(onBack) { Text("Назад") } }; return }
+    CollectionScreen(album.title, "${album.artist}\n${summary(album.tracks)}", album.tracks, onBack,
+        { Cover(album.tracks.first(), RoundedCornerShape(32.dp), it) },
+        actions = { val addTo = LocalAddTo.current; Round(Icons.AutoMirrored.Rounded.PlaylistAdd, "В плейлист", false) { addTo(album.tracks) } },
+        onSubtitle = { open("artist/${Shelf.mainArtist(album.artist)}") })
+}
+
+@Composable
+fun ArtistScreen(name: String, onBack: () -> Unit) {
+    val library by Library.tracks.collectAsState()
+    val tags by Shelf.tags.collectAsState()
+    val open = LocalOpen.current
+    val tracks = remember(library, name) { library.distinctBy { it.uniqueId }.filter { Shelf.mainArtist(it.artist).equals(name, true) } }
+    val albums = remember(tracks, tags) { Shelf.albums(tracks, tags) }
+    val listened by produceState("", name) {
+        value = withContext(Dispatchers.IO) {
+            val p = History.since(0).filter { Shelf.mainArtist(it.artist).equals(name, true) }
+            if (p.isEmpty()) "" else "\nСлушал ${hours(p.sumOf { it.listenedMs })}, ${plural(p.count { it.counted }, "раз", "раза", "раз")}"
+        }
+    }
+    CollectionScreen(name, summary(tracks) + listened, tracks, onBack, { m -> Mosaic(tracks, RoundedCornerShape(percent = 50), m) },
+        before = {
+            if (albums.isNotEmpty()) Column {
+                Heading("Альбомы")
+                albums.chunked(2).forEach { AlbumPair(it, open) }
+                Heading("Все треки")
+            }
+        },
+        empty = { Text("В твоей музыке этого исполнителя сейчас нет", Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center) })
+}
+
+@Composable
+fun AlbumPair(pair: List<icu.xperia.music.data.Album>, open: (String) -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
+    pair.forEach { a ->
+        Column(Modifier.weight(1f).bouncy(RoundedCornerShape(26.dp)) { open("album/${a.key}") }) {
+            Cover(a.tracks.first(), RoundedCornerShape(26.dp), Modifier.fillMaxWidth().aspectRatio(1f))
+            Text(a.title, Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${a.artist} · ${plural(a.tracks.size, "трек", "трека", "треков")}", Modifier.padding(horizontal = 6.dp).padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    if (pair.size == 1) Box(Modifier.weight(1f))
+}
+
+@Composable
+fun PlaylistScreen(id: Long, onBack: () -> Unit) {
+    val lists by Shelf.playlists.collectAsState()
+    val list = lists.find { it.id == id } ?: return
+    val open = LocalOpen.current
+    var dialog by remember { mutableStateOf("") }
+    val favorites = id == Shelf.FAVORITES
+    fun swap(i: Int, j: Int) = Shelf.edit(id) { old -> old.toMutableList().apply { if (i in indices && j in indices) add(j, removeAt(i)) } }
+    CollectionScreen(list.name, summary(list.tracks), list.tracks, onBack, { Mosaic(list.tracks, RoundedCornerShape(32.dp), it, favorites) },
+        actions = {
+            if (!favorites) {
+                Round(Icons.Rounded.Delete, "Удалить плейлист", false) { dialog = "delete" }
+                Round(Icons.Rounded.Edit, "Переименовать", false) { dialog = "rename" }
+            }
+            Round(Icons.Rounded.Add, "Добавить треки", false) { open("fill/$id") }
+        },
+        empty = {
+            Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+                Text(if (favorites) "Нажми на сердечко в плеере, и трек появится здесь" else "Пока пусто", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                Tile(Icons.Rounded.Add, "Добавить треки", Modifier, strong = true) { open("fill/$id") }
+            }
+        },
+        extra = { i, t, close ->
+            if (i > 0) Item("Выше") { swap(i, i - 1); close() }
+            if (i < list.tracks.lastIndex) Item("Ниже") { swap(i, i + 1); close() }
+            Item("Убрать из плейлиста") { Shelf.edit(id) { old -> old.filterNot { it.uniqueId == t.uniqueId } }; close() }
+        })
+    if (dialog == "rename") NameDialog("Переименовать", list.name, "Сохранить", { dialog = "" }) { Shelf.rename(id, it) }
+    if (dialog == "delete") Confirm("Удалить плейлист?", "«${list.name}» удалится с телефона. Сами треки останутся в чатах.", "Удалить", { dialog = "" }) { onBack(); Shelf.delete(id) }
+}
+
+/** Выбор треков для плейлиста: вся музыка с поиском, нажатие добавляет или убирает. */
+@Composable
+fun FillScreen(id: Long, onBack: () -> Unit) {
+    val lists by Shelf.playlists.collectAsState()
+    val library by Library.tracks.collectAsState()
+    val list = lists.find { it.id == id } ?: return
+    var filter by remember { mutableStateOf("") }
+    val words = filter.trim()
+    val shown = remember(library, words) { library.distinctBy { it.uniqueId }.filter { words.isEmpty() || it.title.contains(words, true) || it.artist.contains(words, true) } }
+    val inside = list.tracks.map { it.uniqueId }.toSet()
+    val c = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Round(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", false, onBack)
+            Column(Modifier.weight(1f)) {
+                Text(list.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Выбрано: ${inside.size}", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+            }
+            Round(Icons.Rounded.Check, "Готово", true, onBack)
+        }
+        SearchField(filter, "Найти в моей музыке", Modifier.padding(16.dp, 8.dp)) { filter = it }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottom.current + 24.dp)) {
+            itemsIndexed(shown, key = { _, t -> t.uniqueId }) { i, t ->
+                val on = t.uniqueId in inside
+                GroupRow(i, shown.size, t.title, t.artist, selected = on, onClick = {
+                    if (on) Shelf.edit(id) { old -> old.filterNot { it.uniqueId == t.uniqueId } } else Shelf.add(id, listOf(t))
+                }, leading = { Cover(t, RoundedCornerShape(16.dp), Modifier.size(48.dp)) },
+                    trailing = { if (on) Icon(Icons.Rounded.Check, "В плейлисте", Modifier.padding(end = 16.dp), c.onPrimaryContainer) })
+            }
+        }
+    }
+}
+
+@Composable
+fun NameDialog(title: String, start: String, action: String, onClose: () -> Unit, onName: (String) -> Unit) {
+    var name by remember { mutableStateOf(start) }
+    AlertDialog(
+        onDismissRequest = onClose, title = { Text(title) },
+        text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("Название") }, shape = RoundedCornerShape(18.dp)) },
+        confirmButton = { TextButton({ onName(name); onClose() }, enabled = name.isNotBlank()) { Text(action) } },
+        dismissButton = { TextButton(onClose) { Text("Отмена") } },
+    )
+}
+
+/** Шторка «в какой плейлист». */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddToSheet(tracks: List<Track>, onClose: () -> Unit) {
+    val lists by Shelf.playlists.collectAsState()
+    val toast = LocalToast.current
+    var naming by remember { mutableStateOf(false) }
+    ModalBottomSheet(onClose) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text("Добавить в плейлист", Modifier.padding(start = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
+            GroupRow(0, lists.size + 1, "Новый плейлист", "", onClick = { naming = true }, leading = { Badge(Icons.Rounded.Add, RoundedCornerShape(16.dp), size = 52.dp) })
+            lists.forEachIndexed { i, p ->
+                val has = tracks.all { t -> p.tracks.any { it.uniqueId == t.uniqueId } }
+                PlaylistRow(p, i + 1, lists.size + 1, if (has) "Уже там" else summary(p.tracks)) {
+                    if (!has) { Shelf.add(p.id, tracks); toast("Добавлено в «${p.name}»") }
+                    onClose()
+                }
+            }
+        }
+    }
+    if (naming) NameDialog("Новый плейлист", "", "Создать", { naming = false }) { Shelf.create(it, tracks); toast("Плейлист «${it.trim()}» создан"); onClose() }
+}
+
+@Composable
+fun PlaylistRow(p: Playlist, index: Int, count: Int, subtitle: String = summary(p.tracks), size: Dp = 52.dp, onClick: () -> Unit) =
+    GroupRow(index, count, p.name, subtitle, onClick = onClick, leading = { Mosaic(p.tracks, RoundedCornerShape(16.dp), Modifier.size(size), p.id == Shelf.FAVORITES) })

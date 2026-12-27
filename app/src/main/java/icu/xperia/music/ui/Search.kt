@@ -60,6 +60,7 @@ fun SearchScreen() {
     val account by Accounts.active.collectAsState()
     var targets by remember { mutableStateOf(false) }
     val toast = LocalToast.current
+    val addTo = LocalAddTo.current
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
     var items by remember { mutableStateOf<List<Found>>(emptyList()) }
@@ -134,11 +135,12 @@ fun SearchScreen() {
                 val active = t != null && t.key == state.track?.key
                 GroupRow(
                     i, items.size, f.title, f.subtitle + t?.let { " · " + time(it.durationSec * 1000L) }.orEmpty(), selected = active,
+                    onLongClick = t?.let { { addTo(listOf(it)) } },
                     onClick = {
                         if (t == null) add(f, true)
                         else {
                             val playable = items.mapNotNull { it.track }
-                            Playback.play(playable, playable.indexOf(t))
+                            Playback.tap(playable, playable.indexOf(t))
                         }
                     },
                     leading = { if (t != null) PlayingCover(t, active, state.playing) else Badge(Icons.Rounded.MusicNote, RoundedCornerShape(16.dp), size = 52.dp) },

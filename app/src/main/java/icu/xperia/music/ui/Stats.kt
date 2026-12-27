@@ -1,5 +1,23 @@
 package icu.xperia.music.ui
 
+import kotlin.math.abs
+import java.time.format.DateTimeFormatter
+import java.time.DayOfWeek
+import icu.xperia.music.data.Shelf
+import icu.xperia.music.data.Numbers
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.runtime.key
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,28 +66,30 @@ import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
 
-private data class Bar(val label: String, val ms: Long)
+/** detail: что написать, когда столбик выбран. */
+private data class Bar(val label: String, val ms: Long, val detail: String)
 
-private fun Play.day(): LocalDate = Instant.ofEpochMilli(startedAt).atZone(ZoneId.systemDefault()).toLocalDate()
+private val RU = Locale.forLanguageTag("ru")
+private val ZONE get() = ZoneId.systemDefault()
+
+private fun Play.day(): LocalDate = Numbers.day(this, ZONE)
+private fun LocalDate.pretty(): String = format(DateTimeFormatter.ofPattern(if (year == LocalDate.now().year) "d MMMM" else "d MMMM yyyy", RU))
 
 private fun bars(plays: List<Play>, period: Int, today: LocalDate): List<Bar> {
     val byDay = plays.groupBy { it.day() }.mapValues { (_, v) -> v.sumOf { it.listenedMs } }
-    val ru = Locale.forLanguageTag("ru")
     return when (period) {
-        0 -> (6L downTo 0L).map { today.minusDays(it) }.map { d -> Bar(d.dayOfWeek.getDisplayName(TextStyle.SHORT, ru), byDay[d] ?: 0) }
-        1 -> (29L downTo 0L).map { today.minusDays(it) }.map { d -> Bar(if (d.dayOfMonth % 5 == 0) "${d.dayOfMonth}" else "", byDay[d] ?: 0) }
-        else -> (11L downTo 0L).map { today.withDayOfMonth(1).minusMonths(it) }.map { m ->
-            Bar(m.month.getDisplayName(TextStyle.NARROW_STANDALONE, ru), byDay.filterKeys { it.year == m.year && it.month == m.month }.values.sum())
+        0 -> (6L downTo 0L).map { today.minusDays(it) }.map { d -> Bar(d.dayOfWeek.getDisplayName(TextStyle.SHORT, RU), byDay[d] ?: 0, d.pretty()) }
+        1 -> (29L downTo 0L).map { today.minusDays(it) }.map { d -> Bar(if (d.dayOfMonth % 5 == 0) "${d.dayOfMonth}" else "", byDay[d] ?: 0, d.pretty()) }
+        else -> {
+            val first = if (period == 2) today.withDayOfMonth(1).minusMonths(11) else maxOf(byDay.keys.minOrNull() ?: today, today.minusMonths(35)).withDayOfMonth(1)
+            generateSequence(first) { it.plusMonths(1) }.takeWhile { it <= today }.toList().let { months ->
+                months.mapIndexed { i, m ->
+                    Bar(if (months.size <= 12 || i % 6 == 0) m.month.getDisplayName(TextStyle.NARROW_STANDALONE, RU) else "",
+                        byDay.filterKeys { it.year == m.year && it.month == m.month }.values.sum(), m.month.getDisplayName(TextStyle.FULL_STANDALONE, RU) + " ${m.year}")
+                }
+            }
         }
     }
-}
-
-/** Сколько дней подряд слушали музыку. Сегодняшний день без музыки серию ещё не рвёт. */
-private fun streak(days: Set<LocalDate>, today: LocalDate): Int {
-    var d = if (today in days) today else today.minusDays(1)
-    var n = 0
-    while (d in days) { n++; d = d.minusDays(1) }
-    return n
 }
 
 fun hours(ms: Long): String {
@@ -84,11 +104,13 @@ fun StatsScreen() {
     val all by produceState<List<Play>?>(null, state.track?.key, state.playing) { value = withContext(Dispatchers.IO) { History.since(0) } }
     val plays = all ?: return
     val today = LocalDate.now()
-    val from = when (period) { 0 -> today.minusDays(6); 1 -> today.minusDays(29); 2 -> today.withDayOfMonth(1).minusMonths(11); else -> LocalDate.MIN }
-    val shown = remember(plays, period) { plays.filter { it.day() >= from } }
-
+    val from = when (period) { 0 -> today.minusDays(6); 1 -> today.minusDays(29); 2 -> today.withDayOfMonth(1).minusMonths(11); else -> null }
+    val n = remember(plays, period, today) { Numbers.of(plays, from, today, ZONE, System.currentTimeMillis()) }
     val c = MaterialTheme.colorScheme
     val library by Library.tracks.collectAsState()
+    val tags by Shelf.tags.collectAsState()
+    val open = LocalOpen.current
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalBottom.current)) {
         Text("Статистика", Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 14.dp), style = MaterialTheme.typography.displaySmall)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp)) {
@@ -98,68 +120,154 @@ fun StatsScreen() {
             Message("Пока нечего считать", "Включи музыку, и здесь появятся цифры. Считается только реально прослушанное время", Modifier.heightIn(max = 360.dp))
             return@Column
         }
-        val byDay = remember(plays) { plays.groupBy { it.day() }.mapValues { (_, v) -> v.sumOf { it.listenedMs } } }
-        Column(Modifier.padding(16.dp).clip(RoundedCornerShape(32.dp)).background(c.primaryContainer).padding(22.dp)) {
-            Text("Прослушано", style = MaterialTheme.typography.titleMedium, color = c.onPrimaryContainer.copy(alpha = 0.75f))
-            Text(hours(shown.sumOf { it.listenedMs }), style = MaterialTheme.typography.displayMedium, color = c.onPrimaryContainer, maxLines = 1)
-            if (period < 3) Chart(remember(shown, period) { bars(shown, period, today) })
+        Card(c.primaryContainer) {
+            val soft = c.onPrimaryContainer.copy(alpha = 0.75f)
+            val list = remember(n, period) { bars(n.plays, period, today) }
+            var picked by remember(period) { mutableIntStateOf(-1) }
+            val bar = list.getOrNull(picked)
+            Text(bar?.detail ?: "Прослушано", style = MaterialTheme.typography.titleMedium, color = soft)
+            Text(hours(bar?.ms ?: n.totalMs), style = MaterialTheme.typography.displayMedium, color = c.onPrimaryContainer, maxLines = 1)
+            n.beforeMs?.let { before ->
+                val percent = ((n.totalMs - before) * 100 / before).toInt()
+                val ago = when (period) { 0 -> "за неделю до этого"; 1 -> "за 30 дней до этого"; else -> "за год до этого" }
+                Text(if (percent == 0) "Столько же, сколько $ago" else "На ${abs(percent)}% ${if (percent > 0) "больше" else "меньше"}, чем $ago", style = MaterialTheme.typography.bodyMedium, color = soft)
+            }
+            Chart(list, picked) { picked = if (picked == it) -1 else it }
         }
-        Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-            Number("${shown.count { it.counted }}", "треков", c.secondaryContainer, c.onSecondaryContainer, Modifier.weight(1f))
-            Number("${streak(byDay.keys, today)}", "дней подряд", c.tertiaryContainer, c.onTertiaryContainer, Modifier.weight(1f))
+        Pair2({ Number("${n.counted}", "прослушиваний", c.secondaryContainer, c.onSecondaryContainer, it) }, { Number("${n.streak}", "дней подряд, рекорд ${n.bestStreak}", c.tertiaryContainer, c.onTertiaryContainer, it) })
+        Pair2({ Number("${n.tracks}", "разных треков", c.surfaceContainer, c.onSurface, it) }, { Number("${n.artists}", "исполнителей", c.surfaceContainer, c.onSurface, it) })
+        Pair2({ Number(hours(n.perDayMs), "в среднем за день", c.surfaceContainer, c.onSurface, it) }, { Number("${n.skippedPercent}%", "пропущено раньше половины", c.surfaceContainer, c.onSurface, it) })
+        n.bestDay?.let { (day, ms) -> Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { Number(hours(ms), "самый музыкальный день: ${day.pretty()}", c.surfaceContainer, c.onSurface, Modifier.fillMaxWidth()) } }
+
+        val counted = remember(n) { n.plays.filter { it.counted } }
+        val byName = remember(library) { library.associateBy { it.artist to it.title } }
+        key(period) {
+            Top("Любимые треки", remember(counted) { counted.groupBy { it.title to it.artist } }, { byName[it.second to it.first] }, RoundedCornerShape(16.dp)) { key, cover ->
+                if (cover != null) Playback.tap(listOf(cover), 0) else open("artist/${Shelf.mainArtist(key.second)}")
+            }
+            Top("Любимые исполнители", remember(counted) { counted.groupBy { Shelf.mainArtist(it.artist) to "" } }, { k -> library.find { Shelf.mainArtist(it.artist) == k.first } }, CircleShape) { key, _ -> open("artist/${key.first}") }
+            val albumOf = { p: Play -> byName[p.artist to p.title]?.let { t -> tags[t.uniqueId]?.takeIf { it.album.isNotBlank() }?.let { it.album to it.artist.ifEmpty { Shelf.mainArtist(t.artist) } } } }
+            Top("Любимые альбомы", remember(counted, byName, tags) { counted.filter { albumOf(it) != null }.groupBy { albumOf(it)!! } },
+                { k -> library.find { tags[it.uniqueId]?.album == k.first } }, RoundedCornerShape(16.dp)) { _, cover ->
+                Shelf.albums(library, tags).find { a -> a.tracks.any { it.uniqueId == cover?.uniqueId } }?.let { open("album/${it.key}") }
+            }
         }
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Number(hours(byDay.values.max()), "рекорд за день", c.surfaceContainer, c.onSurface, Modifier.weight(1f))
+
+        Heading("Когда ты слушаешь")
+        val hour = n.byHour.indices.maxBy { n.byHour[it] }
+        val part = when (hour) { in 5..11 -> "утром"; in 12..17 -> "днём"; in 18..22 -> "вечером"; else -> "ночью" }
+        Card(c.surfaceContainer) {
+            Text("Чаще всего $part, около $hour:00", style = MaterialTheme.typography.titleMedium)
+            Chart(n.byHour.mapIndexed { i, ms -> Bar(if (i % 6 == 0) "$i:00" else "", ms, "") }, hour, c.onSurface)
         }
-        val counted = shown.filter { it.counted }
-        Top("Любимые треки", counted.groupBy { it.artist to it.title }, library) { it.second to it.first }
-        Top("Любимые исполнители", counted.groupBy { it.artist to "" }, library) { it.first to "" }
+        Card(c.surfaceContainer) {
+            val best = n.byWeekday.indices.maxBy { n.byWeekday[it] }
+            Text("Любимый день: " + DayOfWeek.of(best + 1).getDisplayName(TextStyle.FULL_STANDALONE, RU), style = MaterialTheme.typography.titleMedium)
+            Chart(n.byWeekday.mapIndexed { i, ms -> Bar(DayOfWeek.of(i + 1).getDisplayName(TextStyle.SHORT, RU), ms, "") }, best, c.onSurface)
+        }
+
+        if (n.newArtists.isNotEmpty()) {
+            Heading("Новые для тебя")
+            Card(c.tertiaryContainer) {
+                Text("${n.newArtists.size}", style = MaterialTheme.typography.headlineLarge, color = c.onTertiaryContainer)
+                Text("Впервые за этот период: " + n.newArtists.take(6).joinToString() + if (n.newArtists.size > 6) " и другие" else "", style = MaterialTheme.typography.bodyMedium, color = c.onTertiaryContainer)
+            }
+        }
+        Heading("Всё, что играло")
+        GroupRow(0, 1, "История", "По дням, с ${plays.first().day().pretty()}", onClick = { open("history") }, leading = { Badge(Icons.Rounded.History) })
     }
 }
 
+/** Все прослушивания по дням. */
 @Composable
-private fun Number(value: String, label: String, back: Color, front: Color, modifier: Modifier) =
-    Column(modifier.clip(RoundedCornerShape(28.dp)).background(back).padding(20.dp)) {
-        Text(value, style = MaterialTheme.typography.headlineLarge, color = front, maxLines = 1)
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = front.copy(alpha = 0.75f))
+fun HistoryScreen(onBack: () -> Unit) {
+    val state by Playback.state.collectAsState()
+    val library by Library.tracks.collectAsState()
+    val byName = remember(library) { library.associateBy { it.artist to it.title } }
+    val days by produceState<List<Pair<LocalDate, List<Play>>>>(emptyList(), state.track?.key) {
+        value = withContext(Dispatchers.IO) { History.since(0).asReversed().groupBy { it.day() }.toList() }
     }
-
-@Composable
-private fun Chart(bars: List<Bar>) {
-    val c = MaterialTheme.colorScheme
-    val max = bars.maxOf { it.ms }.coerceAtLeast(1)
-    val gap = Arrangement.spacedBy(if (bars.size > 12) 2.dp else 8.dp)
-    Row(Modifier.fillMaxWidth().padding(top = 20.dp).height(132.dp), gap, Alignment.Bottom) {
-        bars.forEach { b ->
-            Box(
-                Modifier.weight(1f).fillMaxHeight((b.ms.toFloat() / max).coerceAtLeast(0.05f)).clip(RoundedCornerShape(if (bars.size > 12) 4.dp else 12.dp))
-                    .background(if (b.ms > 0) c.primary else c.onPrimaryContainer.copy(alpha = 0.15f))
-            )
+    val today = LocalDate.now()
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = LocalBottom.current + 24.dp)) {
+        item {
+            Row(Modifier.padding(16.dp, 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Round(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", false, onBack)
+                Text("История", style = MaterialTheme.typography.headlineMedium)
+            }
         }
-    }
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), gap) {
-        bars.forEach { b ->
-            Box(Modifier.weight(1f), Alignment.Center) {
-                Text(b.label, Modifier.wrapContentWidth(unbounded = true), style = MaterialTheme.typography.labelMedium, color = c.onPrimaryContainer.copy(alpha = 0.75f), maxLines = 1, softWrap = false)
+        days.forEach { (day, list) ->
+            item(key = day.toString()) {
+                Heading((when (day) { today -> "Сегодня"; today.minusDays(1) -> "Вчера"; else -> day.pretty() }) + " · " + hours(list.sumOf { it.listenedMs }))
+            }
+            itemsIndexed(list, key = { _, p -> p.id }) { i, p ->
+                val t = byName[p.artist to p.title]
+                val at = Instant.ofEpochMilli(p.startedAt).atZone(ZONE).format(DateTimeFormatter.ofPattern("HH:mm"))
+                GroupRow(i, list.size, p.title, "${p.artist} · $at" + if (p.counted) "" else " · не дослушано", onClick = { t?.let { Playback.tap(listOf(it), 0) } },
+                    leading = { if (t != null) Cover(t, RoundedCornerShape(16.dp), Modifier.size(48.dp)) else Badge(Icons.Rounded.MusicNote, RoundedCornerShape(16.dp), size = 48.dp) })
             }
         }
     }
 }
 
-/** Топ с обложками: картинку берём из библиотеки, если такой трек там есть. */
 @Composable
-private fun Top(title: String, groups: Map<Pair<String, String>, List<Play>>, library: List<Track>, label: (Pair<String, String>) -> Pair<String, String>) {
+private fun Card(back: Color, content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(back).padding(22.dp), content = content)
+
+/** Две плитки одной высоты. */
+@Composable
+private fun Pair2(left: @Composable (Modifier) -> Unit, right: @Composable (Modifier) -> Unit) =
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(8.dp)) {
+        left(Modifier.weight(1f).fillMaxHeight()); right(Modifier.weight(1f).fillMaxHeight())
+    }
+
+@Composable
+private fun Number(value: String, label: String, back: Color, front: Color, modifier: Modifier) =
+    Column(modifier.clip(RoundedCornerShape(28.dp)).background(back).padding(20.dp)) {
+        Text(value, style = MaterialTheme.typography.headlineMedium, color = front, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = front.copy(alpha = 0.75f))
+    }
+
+/** strong: выделенный столбик, остальные тогда бледнее. */
+@Composable
+private fun Chart(bars: List<Bar>, strong: Int, front: Color = MaterialTheme.colorScheme.onPrimaryContainer, onPick: ((Int) -> Unit)? = null) {
+    val c = MaterialTheme.colorScheme
+    val max = bars.maxOf { it.ms }.coerceAtLeast(1)
+    val gap = Arrangement.spacedBy(if (bars.size > 12) 2.dp else 8.dp)
+    Row(Modifier.fillMaxWidth().padding(top = 20.dp).height(120.dp), gap, Alignment.Bottom) {
+        bars.forEachIndexed { i, b ->
+            Box(Modifier.weight(1f).fillMaxHeight().then(if (onPick != null) Modifier.clickable(remember { MutableInteractionSource() }, null) { onPick(i) } else Modifier), Alignment.BottomCenter) {
+                Box(
+                    Modifier.fillMaxWidth().fillMaxHeight((b.ms.toFloat() / max).coerceAtLeast(0.05f)).clip(RoundedCornerShape(if (bars.size > 12) 4.dp else 12.dp))
+                        .background(if (b.ms > 0) c.primary.copy(alpha = if (strong < 0 || strong == i) 1f else 0.4f) else front.copy(alpha = 0.15f))
+                )
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), gap) {
+        bars.forEach { b ->
+            Box(Modifier.weight(1f), Alignment.Center) {
+                Text(b.label, Modifier.wrapContentWidth(unbounded = true), style = MaterialTheme.typography.labelMedium, color = front.copy(alpha = 0.75f), maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+/** Топ с обложками. Ключ: название и подпись. Картинку берём из библиотеки, если такой трек там есть. */
+@Composable
+private fun Top(title: String, groups: Map<Pair<String, String>, List<Play>>, cover: (Pair<String, String>) -> Track?, shape: Shape, onClick: (Pair<String, String>, Track?) -> Unit) {
     if (groups.isEmpty()) return
-    val top = groups.entries.sortedWith(compareByDescending<Map.Entry<Pair<String, String>, List<Play>>> { it.value.size }.thenByDescending { e -> e.value.sumOf { it.listenedMs } }).take(5)
+    var limit by rememberSaveable { mutableIntStateOf(5) }
+    val sorted = remember(groups) { groups.entries.sortedWith(compareByDescending<Map.Entry<Pair<String, String>, List<Play>>> { it.value.size }.thenByDescending { e -> e.value.sumOf { it.listenedMs } }) }
+    val top = sorted.take(limit)
     Heading(title)
     top.forEachIndexed { i, (key, list) ->
-        val cover = library.find { it.artist == key.first && (key.second.isEmpty() || it.title == key.second) }
-        val (name, sub) = label(key)
-        val shape = if (key.second.isEmpty()) CircleShape else RoundedCornerShape(16.dp)
+        val track = cover(key)
         GroupRow(
-            i, top.size, name, listOf(sub, plural(list.size, "раз", "раза", "раз"), hours(list.sumOf { it.listenedMs })).filter { it.isNotEmpty() }.joinToString(" · "), onClick = {},
-            leading = { if (cover != null) Cover(cover, shape, Modifier.size(52.dp)) else Badge(Icons.Rounded.MusicNote, shape, size = 52.dp) },
+            i, top.size, key.first, listOf(key.second, plural(list.size, "раз", "раза", "раз"), hours(list.sumOf { it.listenedMs })).filter { it.isNotEmpty() }.joinToString(" · "),
+            onClick = { onClick(key, track) },
+            leading = { if (track != null) Cover(track, shape, Modifier.size(52.dp)) else Badge(Icons.Rounded.MusicNote, shape, size = 52.dp) },
             trailing = { Text("${i + 1}", Modifier.padding(end = 18.dp), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary) },
         )
     }
+    if (sorted.size > 5) TextButton({ limit = if (limit == 5) 50 else 5 }, Modifier.padding(horizontal = 12.dp)) { Text(if (limit == 5) "Показать больше" else "Свернуть") }
 }

@@ -1,6 +1,5 @@
 package icu.xperia.music.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,7 +50,6 @@ import org.drinkless.tdlib.TdApi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProxyScreen(onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
     val td = LocalTd.current
     val accounts by Accounts.list.collectAsState()
     val scope = rememberCoroutineScope()

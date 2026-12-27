@@ -1,6 +1,13 @@
 package icu.xperia.music.ui
 
-import androidx.activity.compose.BackHandler
+import icu.xperia.music.data.Shelf
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.foundation.clickable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -168,9 +175,14 @@ fun PlayerScreen(state: PlayerState, onClose: () -> Unit) {
     val track = state.track ?: return
     val c = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    var queueOpen by rememberSaveable { mutableStateOf(Demo.screen == "queue") }
+    var stage by rememberSaveable { mutableStateOf(Demo.screen.takeIf { it == "queue" || it == "lyrics" }.orEmpty()) }
     val pull = remember { Animatable(0f) }
-    BackHandler { if (queueOpen) queueOpen = false else onClose() }
+    val stageBack = rememberBack(stage.isNotEmpty()) { stage = "" }
+    val open = LocalOpen.current
+    val addTo = LocalAddTo.current
+    val lists by Shelf.playlists.collectAsState()
+    val liked = lists.find { it.id == Shelf.FAVORITES }?.tracks.orEmpty().any { it.uniqueId == track.uniqueId }
+    val artist = { onClose(); open("artist/${Shelf.mainArtist(track.artist)}") }
 
     // Обложку можно тянуть: вбок переключает трек, вниз закрывает плеер
     val gestures = Modifier.pointerInput(Unit) {
@@ -180,12 +192,13 @@ fun PlayerScreen(state: PlayerState, onClose: () -> Unit) {
             onDragCancel = { scope.launch { pull.animateTo(0f) } },
             onDragEnd = {
                 val sideways = abs(sum.x) > abs(sum.y)
+                val closing = !sideways && sum.y > 160.dp.toPx()
                 when {
                     sideways && sum.x < -size.width / 5 -> Playback.player.seekToNext()
                     sideways && sum.x > size.width / 5 -> Playback.player.seekToPreviousMediaItem()
-                    !sideways && sum.y > 160.dp.toPx() -> onClose()
+                    closing -> onClose()
                 }
-                scope.launch { pull.animateTo(0f, spring(0.8f, Spring.StiffnessMediumLow)) }
+                if (!closing) scope.launch { pull.animateTo(0f, spring(0.8f, Spring.StiffnessMediumLow)) }
             },
         ) { change, delta ->
             change.consume()
@@ -199,20 +212,21 @@ fun PlayerScreen(state: PlayerState, onClose: () -> Unit) {
         .pointerInput(Unit) { detectTapGestures {} }) {
         Glow(track, state)
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp)) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Round(Icons.Rounded.KeyboardArrowDown, "Свернуть", false, onClose)
-                Text(if (queueOpen) "Очередь" else "Сейчас играет", style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
-                Round(Icons.AutoMirrored.Rounded.QueueMusic, "Очередь", queueOpen) { queueOpen = !queueOpen }
+                Text(when (stage) { "queue" -> "Очередь"; "lyrics" -> "Текст"; else -> "Сейчас играет" }, Modifier.weight(1f).padding(start = 52.dp), textAlign = TextAlign.Center, maxLines = 1, style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+                Round(Icons.Rounded.Lyrics, "Текст песни", stage == "lyrics") { stage = if (stage == "lyrics") "" else "lyrics" }
+                Round(Icons.AutoMirrored.Rounded.QueueMusic, "Очередь", stage == "queue") { stage = if (stage == "queue") "" else "queue" }
             }
-            AnimatedContent(queueOpen, Modifier.weight(1f).fillMaxWidth(), transitionSpec = {
+            AnimatedContent(stage, Modifier.weight(1f).fillMaxWidth().follow(stageBack), transitionSpec = {
                 (fadeIn() + scaleIn(initialScale = 0.94f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.94f))
-            }, label = "stage") { queue ->
-                if (queue) Column(Modifier.fillMaxSize()) {
+            }, label = "stage") { shown ->
+                if (shown.isNotEmpty()) Column(Modifier.fillMaxSize()) {
                     Row(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                         Cover(track, RoundedCornerShape(16.dp), Modifier.size(60.dp), state.artwork)
-                        Titles(track, compact = true)
+                        Titles(track, compact = true, onArtist = artist)
                     }
-                    Queue(state)
+                    if (shown == "queue") Queue(state) else LyricsPane(track)
                 } else Column(Modifier.fillMaxSize().then(gestures)) {
                     Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), Alignment.Center) {
                         val scale by animateFloatAsState(if (state.playing) 1f else 0.86f, spring(0.62f, Spring.StiffnessLow), label = "scale")
@@ -224,7 +238,11 @@ fun PlayerScreen(state: PlayerState, onClose: () -> Unit) {
                                 if (t.key == track.key) state.artwork else null)
                         }
                     }
-                    Titles(track, compact = false)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Titles(track, compact = false, Modifier.weight(1f), artist)
+                        Round(Icons.AutoMirrored.Rounded.PlaylistAdd, "В плейлист", false) { addTo(listOf(track)) }
+                        Round(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Убрать из любимого" else "В любимое", liked) { Shelf.toggleFavorite(track) }
+                    }
                 }
             }
             state.error?.let { Text(it, Modifier.padding(top = 8.dp), color = c.error, style = MaterialTheme.typography.bodySmall) }
@@ -256,14 +274,14 @@ private fun Glow(track: Track, state: PlayerState) {
 }
 
 @Composable
-private fun Titles(track: Track, compact: Boolean) = Column {
+private fun Titles(track: Track, compact: Boolean, modifier: Modifier = Modifier, onArtist: () -> Unit) = Column(modifier) {
     val t = MaterialTheme.typography
     Text(track.title, Modifier.basicMarquee(), style = if (compact) t.titleLarge else t.headlineLarge, maxLines = 1)
-    Text(track.artist, style = if (compact) t.bodyMedium else t.titleLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(track.artist, Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onArtist), style = if (compact) t.bodyMedium else t.titleLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
-private fun Round(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
+fun Round(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val back by animateColorAsState(if (on) c.primary else c.surfaceContainerHighest.copy(alpha = 0.6f), label = "round")
     Box(Modifier.bouncy(CircleShape, onClick = onClick).background(back).size(44.dp), Alignment.Center) {
@@ -327,7 +345,7 @@ private fun Queue(state: PlayerState) {
         itemsIndexed(state.queue) { i, t ->
             val on = i == state.index
             Row(
-                Modifier.fillMaxWidth().bouncy(RoundedCornerShape(if (on) 24.dp else 8.dp)) { Playback.player.seekToDefaultPosition(i); Playback.player.play() }
+                Modifier.fillMaxWidth().bouncy(RoundedCornerShape(if (on) 24.dp else 8.dp)) { if (on) Playback.toggle() else { Playback.player.seekToDefaultPosition(i); Playback.player.play() } }
                     .background(if (on) c.primaryContainer else c.surfaceContainer.copy(alpha = 0.8f)).padding(8.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {

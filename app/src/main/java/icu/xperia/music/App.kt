@@ -3,6 +3,7 @@ package icu.xperia.music
 import android.app.Application
 import icu.xperia.music.data.History
 import icu.xperia.music.data.Prefs
+import icu.xperia.music.data.Shelf
 import icu.xperia.music.plugins.PluginHost
 import icu.xperia.music.tg.Accounts
 import icu.xperia.music.tg.Library
@@ -18,6 +19,7 @@ class App : Application() {
         installCrashLog()
         Prefs.init(this)
         History.init(this)
+        Shelf.init(this)
         Accounts.init()
         Library.init()
         PluginHost.init()

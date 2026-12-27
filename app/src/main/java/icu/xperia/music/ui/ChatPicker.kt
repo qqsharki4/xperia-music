@@ -1,7 +1,6 @@
 package icu.xperia.music.ui
 
 import android.graphics.BitmapFactory
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +65,6 @@ import org.drinkless.tdlib.TdApi
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ChatPicker(first: Boolean, onDone: () -> Unit) {
-    BackHandler(!first, onDone)
     val td = LocalTd.current
     val account by Accounts.active.collectAsState()
     val scope = rememberCoroutineScope()

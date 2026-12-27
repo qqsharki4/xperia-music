@@ -37,22 +37,37 @@ grep -q 'Без прокси' out/3_proxy.xml || fail "нет экрана пр�
 adb shell pidof $P >/dev/null || fail "процесс умер"
 
 # Экраны с демо-данными
-python3 tests/demo_data.py demo.json history.db || fail "демо-данные"
+python3 tests/demo_data.py demo.json history.db shelf.db u1.json || fail "демо-данные"
 adb shell am force-stop $P
-adb shell "rm -f $D/shared_prefs/plugins.xml $D/databases/*; mkdir -p $D/databases"
+adb shell "rm -f $D/shared_prefs/plugins.xml $D/databases/*; mkdir -p $D/databases $D/files/lyrics"
 sed 's/"name":"","target":0,"chats":\[\]/"name":"Ник","target":1,"chats":[{"id":1,"title":"Моя музыка"},{"id":2,"title":"Для дороги"}]/' settings.xml > s2.xml
 adb push s2.xml $D/shared_prefs/settings.xml >/dev/null
 adb push demo.json $D/files/demo.json >/dev/null; adb push history.db $D/databases/history.db >/dev/null
+adb push shelf.db $D/databases/shelf.db >/dev/null; adb push u1.json $D/files/lyrics/u1.json >/dev/null
 for theme in yes no; do
   adb shell cmd uimode night $theme >/dev/null
-  for s in 0 1 2 3 player queue proxy plugins; do
-    [ $theme = no ] && case $s in 1|queue|proxy|plugins) continue;; esac
+  for s in 0 1 2 3 player queue lyrics albums playlists artists "layer:album/плёнка|лето в осаке" layer:playlist/2 "layer:artist/Лето в Осаке" layer:fill/3 layer:history proxy plugins; do
+    [ $theme = no ] && case $s in 0|2|player|lyrics) ;; *) continue;; esac
     adb shell am force-stop $P
-    adb shell "echo $s > $D/files/demo_screen.txt; chown -R $U:$U $D/shared_prefs $D/files $D/databases; restorecon -RF $D"
+    adb shell "echo '$s' > $D/files/demo_screen.txt; chown -R $U:$U $D/shared_prefs $D/files $D/databases; restorecon -RF $D"
     launch 5
-    adb exec-out screencap -p > out/demo_${s}_night_$theme.png
+    n=$(echo "$s" | sed 's/layer://; s#/.*##')
+    adb exec-out screencap -p > "out/demo_${n}_night_$theme.png"
+    if [ $s = 2 ] && [ $theme = yes ]; then for k in 1 2 3; do adb shell input swipe 540 1700 540 300 600; sleep 1; adb exec-out screencap -p > out/demo_2_$k.png; done; fi
   done
 done
+
+# Жест «назад»: экран тянется за пальцем, отпустил дальше порога и он закрылся
+adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural; sleep 3
+adb shell am force-stop $P
+adb shell "echo layer:history > $D/files/demo_screen.txt; chown -R $U:$U $D/files; restorecon -RF $D"
+launch 6
+adb shell "input motionevent DOWN 2 1200; for x in 40 90 150 220 300 380 460; do input motionevent MOVE \$x 1200; done"
+adb exec-out screencap -p > out/back_half.png
+adb shell "input motionevent UP 460 1200"; sleep 2
+adb exec-out screencap -p > out/back_done.png; adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/back.xml
+grep -q 'Недавно добавлено' out/back.xml || fail "жест назад не вернул на главную"
+adb shell pidof $P >/dev/null || fail "процесс умер"
 
 # Настоящее воспроизведение: музыка идёт, в шторке есть обложка
 python3 -c "
@@ -76,5 +91,18 @@ adb shell dumpsys notification --noredact | grep -A60 "pkg=$P" > out/notificatio
 grep -q "Повтор: вся очередь" out/notification2.txt || fail "повтор из шторки не переключился"
 grep -q "Вперемешку: включено" out/notification2.txt || fail "перемешивание из шторки не переключилось"
 grep -qE 'android.largeIcon=Icon' out/notification.txt || fail "в уведомлении нет обложки"
+# Поиск по своей музыке: клавиатура не закрывается после первой буквы. Повторное нажатие на трек ставит паузу
+tap() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > "out/$2.xml"
+  read -r a b c d <<< "$(grep -oP "text=\"$1\".*?bounds=\"\K[^\"]+" "out/$2.xml" | head -1 | tr '][,' '   ')"; [ -n "${d:-}" ] || fail "не нашёл «$1»"; adb shell input tap $(((a+c)/2)) $(((b+d)/2)); }
+playing() { adb shell dumpsys media_session | grep -A25 "package=$P" | grep -m1 -oE 'state=(PLAYING|PAUSED)'; }
+adb shell cmd statusbar collapse; adb shell am start -n $P/.MainActivity >/dev/null; sleep 3
+tap 'Найти в моей музыке' list; sleep 2; adb shell input text n; sleep 2; adb shell input text eon; sleep 2
+adb exec-out screencap -p > out/typing.png
+tap 'Neon Rain' typing
+grep -q 'text="neon"' out/typing.xml || fail "поле поиска потеряло фокус при вводе"
+sleep 3; [ "$(playing)" = state=PLAYING ] || fail "трек из списка не включился"
+tap 'Neon Rain' typing2; sleep 2; [ "$(playing)" = state=PAUSED ] || fail "повторное нажатие не поставило паузу"
+tap 'Neon Rain' typing3; sleep 2; [ "$(playing)" = state=PLAYING ] || fail "третье нажатие не продолжило"
+
 adb logcat -d > out/logcat.txt
 echo "SMOKE OK"

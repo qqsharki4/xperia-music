@@ -1,7 +1,6 @@
 package icu.xperia.music.ui
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -55,15 +54,13 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PluginsScreen(onBack: () -> Unit) {
+fun PluginsScreen(openId: String?, onOpen: (String) -> Unit, onBack: () -> Unit) {
     val list by PluginHost.plugins.collectAsState()
-    var openId by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<Pair<PluginInfo, String>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val opened = list.find { it.id == openId }
-    BackHandler { if (opened != null) openId = null else onBack() }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) scope.launch {
@@ -81,7 +78,7 @@ fun PluginsScreen(onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text(opened?.name ?: "Плагины") },
-                navigationIcon = { IconButton({ if (opened != null) openId = null else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") } },
+                navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") } },
             )
         },
         floatingActionButton = {
@@ -91,7 +88,7 @@ fun PluginsScreen(onBack: () -> Unit) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState())) {
-            if (opened != null) PluginPage(opened) { openId = null }
+            if (opened != null) PluginPage(opened, onBack)
             else {
                 error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
                 if (list.isEmpty()) {
@@ -101,7 +98,7 @@ fun PluginsScreen(onBack: () -> Unit) {
                     }
                 }
                 list.forEachIndexed { i, p ->
-                    GroupRow(i, list.size, p.name, p.description.ifEmpty { p.id }, onClick = { openId = p.id }, leading = { Badge(Icons.Rounded.Extension) },
+                    GroupRow(i, list.size, p.name, p.description.ifEmpty { p.id }, onClick = { onOpen(p.id) }, leading = { Badge(Icons.Rounded.Extension) },
                         trailing = { Switch(p.enabled, { PluginHost.setEnabled(p.id, it) }, Modifier.padding(end = 12.dp)) })
                 }
             }

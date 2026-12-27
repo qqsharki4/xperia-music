@@ -17,6 +17,13 @@ object Demo {
     var screen = ""
         private set
 
+    /** Экран поверх вкладок, например layer:history. */
+    val layer: String? get() = when {
+        screen == "proxy" || screen == "plugins" -> screen
+        screen.startsWith("layer:") -> screen.removePrefix("layer:").replace("|", "\n")
+        else -> null
+    }
+
     /** Вместо файла из Telegram все треки играют один локальный. */
     fun file(): TdApi.File? {
         if (!on) return null

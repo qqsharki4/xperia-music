@@ -36,3 +36,19 @@ for day in range(40):
         t, a = random.choice(NAMES[: random.randint(2, 12)])
         db.execute("INSERT INTO plays(title,artist,duration,started_at,listened_ms,counted) VALUES(?,?,?,?,?,1)", (t, a, 200, now - day * 86400000 - random.randint(0, 3000000), 200000))
 db.commit()
+
+shelf = sqlite3.connect(sys.argv[3])
+shelf.executescript("""CREATE TABLE playlists(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
+CREATE TABLE items(playlist INTEGER NOT NULL, pos INTEGER NOT NULL, track TEXT NOT NULL);
+CREATE INDEX items_playlist ON items(playlist, pos);
+CREATE TABLE tags(id TEXT PRIMARY KEY, album TEXT NOT NULL, artist TEXT NOT NULL, number INTEGER NOT NULL);
+INSERT INTO playlists(id, name) VALUES(1, 'Любимое'), (2, 'В дорогу'), (3, 'Для ночи');
+PRAGMA user_version=1;""")
+for playlist, ids in ((1, [1, 4]), (2, [3, 1, 5, 7, 0]), (3, [0, 9])):
+    for pos, i in enumerate(ids): shelf.execute("INSERT INTO items VALUES(?,?,?)", (playlist, pos, json.dumps(tracks[i], ensure_ascii=False)))
+for i, album in {0: "Депо", 9: "Депо", 1: "Плёнка", 7: "Плёнка", 2: "Bloom", 8: "Bloom", 4: "Частота"}.items():
+    shelf.execute("INSERT INTO tags VALUES(?,?,?,?)", ("u%d" % i, album, "", 1))
+shelf.commit()
+WORDS = ["Мы сняли лето на плёнку", "и спрятали в стол", "Там белый катер и чайки", "и ветер солёный и злой", "Щёлкни ещё раз на память", "пока не погас горизонт",
+         "Полароид помнит нас", "лучше, чем помним мы", "Полароид, ещё один раз", "до самой зимы"]
+json.dump({"syncedLyrics": "\n".join("[%02d:%02d.00] %s" % (s // 60, s % 60, w) for s, w in zip(range(50, 200, 6), WORDS)), "plainLyrics": "", "instrumental": False}, open(sys.argv[4], "w"), ensure_ascii=False)
