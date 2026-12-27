@@ -85,7 +85,9 @@ fun PluginsScreen(onBack: () -> Unit) {
             )
         },
         floatingActionButton = {
-            if (opened == null) ExtendedFloatingActionButton({ pick.launch(arrayOf("*/*")) }, { Icon(Icons.Rounded.Add, null) }, { Text("Установить .py") })
+            if (opened == null) ExtendedFloatingActionButton(
+                text = { Text("Установить .py") }, icon = { Icon(Icons.Rounded.Add, null) }, onClick = { pick.launch(arrayOf("*/*")) },
+            )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState())) {
