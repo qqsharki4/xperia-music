@@ -152,6 +152,15 @@ adb exec-out screencap -p > out/beside.png
 for x in 25 60 1020 1055; do adb shell input tap $x $y; sleep 1; done; adb exec-out screencap -p > out/beside2.png
 [ "$(playing)" = state=PLAYING ] && [ "$(adb shell dumpsys media_session | grep -A40 "package=$P" | grep -m1 -oP 'description=\K[^,]+')" = "$before" ] || fail "нажатие сбоку от меню задело список"
 
+# Выбор иконки: лаунчер получает другую, приложение при этом не закрывается
+entry() { adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $P | tail -1 | tr -d '\r'; }
+[ "$(entry)" = "$P/.IconFunnel" ] || fail "иконка по умолчанию не та: $(entry)"
+desc Настройки; adb shell input swipe 540 1500 540 900 600; sleep 2; adb exec-out screencap -p > out/icons.png
+tap Смерч icons; sleep 4; adb exec-out screencap -p > out/icons2.png
+[ "$(entry)" = "$P/.IconTornado" ] || fail "иконка не сменилась: $(entry)"
+adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'Иконка приложения' || fail "приложение закрылось при смене иконки"
+adb shell am start -W -n $P/.IconTornado | grep -q 'Status: ok' || fail "новая иконка не открывает приложение"; sleep 2; desc Музыка
+
 # Закрыли приложение совсем: трек и место в нём остались
 info() { adb shell dumpsys media_session | grep -A40 "package=$P"; }
 sleep 5; adb shell input keyevent KEYCODE_MEDIA_PAUSE; sleep 2
