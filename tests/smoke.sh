@@ -246,6 +246,12 @@ adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 2; adb exec-out screencap -
 tap Отмена unlike; sleep 2; heart "Убрать из любимого" || fail "сердечко снялось без подтверждения"
 adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 2; tap Убрать unlike; sleep 2
 heart "В любимое" || fail "сердечко не снялось после подтверждения"
+# «Играть следующим» переносит трек, а не добавляет второй: играл 12-й из 12, стал 11-м из 12
+adb shell input keyevent KEYCODE_MEDIA_PAUSE; sleep 1
+read -r a b c d <<< "$(grep -oP 'text="Февраль".*?bounds="\K[^"]+' out/heart.xml | head -1 | tr '][,' '   ')"; [ -n "${d:-}" ] || fail "в очереди не видно трека «Февраль»"
+adb shell input swipe $(((a+c)/2)) $(((b+d)/2)) $(((a+c)/2)) $(((b+d)/2)) 900; sleep 2; tap 'Играть следующим' next_menu; sleep 2; adb exec-out screencap -p > out/next.png
+seen 'Трек 11 из 12' || fail "трек «следующим» не переехал, а добавился ещё раз"
+adb shell input keyevent KEYCODE_MEDIA_NEXT; sleep 3; [ "$(title)" = Февраль ] || fail "следующим сыграл не тот трек: $(title)"
 # Длина не указана ни в Telegram, ни в файле (tests/nolength.m4a, 40 секунд): её надо измерить, показать и запомнить
 python3 -c "
 import json

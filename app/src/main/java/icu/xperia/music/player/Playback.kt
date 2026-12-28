@@ -130,11 +130,7 @@ object Playback {
         keeping?.cancel()
         keeping = App.scope.launch(Dispatchers.Main) {
             delay(300) // очередь часто меняется в несколько шагов подряд
-            val timeline = player.currentTimeline
-            val order = ArrayList<Int>()
-            var i = timeline.getFirstWindowIndex(true)
-            while (i != C.INDEX_UNSET) { order += i; i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, true) }
-            Resume.queue(List(player.mediaItemCount) { player.getMediaItemAt(it).track!! }, state.value.source, order.toIntArray(), state.value.origin)
+            Resume.queue(List(player.mediaItemCount) { player.getMediaItemAt(it).track!! }, state.value.source, order().toIntArray(), state.value.origin)
         }
     }
 
@@ -287,13 +283,37 @@ object Playback {
         play(queue, queue.indices.random(), origin)
     }
 
-    fun playNext(t: Track) {
-        if (player.mediaItemCount == 0) play(listOf(t), 0)
-        else player.addMediaItem(player.currentMediaItemIndex + 1, item(t))
+    /** false: этот трек и так сейчас играет. */
+    fun playNext(t: Track) = place(t, true)
+    fun enqueue(t: Track) = place(t, false)
+
+    /**
+     * Ставит трек сразу за играющим или в конец. Если он уже есть в очереди, переезжает, а не повторяется.
+     * Сам плейлист не меняется: включишь его заново, и порядок прежний.
+     */
+    private fun place(t: Track, next: Boolean): Boolean {
+        if (player.mediaItemCount == 0) { play(listOf(t), 0); return true }
+        val current = player.currentMediaItemIndex
+        fun same(i: Int) = player.getMediaItemAt(i).track.let { it?.key == t.key || it?.uniqueId == t.uniqueId }
+        if (same(current)) return false
+        // Плейлист может держать трек и дважды: переезжает тот, что сыграл бы раньше
+        val before = order()
+        val at = before.indexOf(current)
+        val from = (before.drop(at + 1) + before.take(at)).firstOrNull { same(it) } ?: player.mediaItemCount.also { player.addMediaItem(item(t)) }
+        val order = order()
+        val to = Order.target(order.size, current, from, next)
+        if (to != from) player.moveMediaItem(from, to)
+        // Иначе при перемешивании трек попал бы на случайное место
+        player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(Order.moved(order, current, from, to, next), System.nanoTime()))
+        return true
     }
 
-    fun enqueue(t: Track) {
-        if (player.mediaItemCount == 0) play(listOf(t), 0) else player.addMediaItem(item(t))
+    /** В каком порядке очередь играет при перемешивании. */
+    private fun order(): List<Int> {
+        val timeline = player.currentTimeline
+        return generateSequence(timeline.getFirstWindowIndex(true).takeIf { it != C.INDEX_UNSET }) { i ->
+            timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, true).takeIf { it != C.INDEX_UNSET }
+        }.toList()
     }
 
     /** Просили играть, но звук забрало другое приложение: плеер молча ждёт. */

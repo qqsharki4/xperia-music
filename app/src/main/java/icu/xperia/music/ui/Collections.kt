@@ -101,8 +101,8 @@ fun TrackMenu(t: Track, close: () -> Unit, header: Boolean = true, extra: @Compo
     val liked = lists.find { it.id == Shelf.FAVORITES }?.tracks.orEmpty().any { it.uniqueId == t.uniqueId }
     if (header) MenuTrack(t)
     MenuGroup {
-        Item("Играть следующим", Icons.AutoMirrored.Rounded.PlaylistPlay) { Playback.playNext(t); close(); toast("Сыграет следующим") }
-        Item("В конец очереди", Icons.AutoMirrored.Rounded.QueueMusic) { Playback.enqueue(t); close(); toast("Добавлено в очередь") }
+        Item("Играть следующим", Icons.AutoMirrored.Rounded.PlaylistPlay) { toast(if (Playback.playNext(t)) "Сыграет следующим" else "Этот трек сейчас играет"); close() }
+        Item("В конец очереди", Icons.AutoMirrored.Rounded.QueueMusic) { toast(if (Playback.enqueue(t)) "Сыграет в конце очереди" else "Этот трек сейчас играет"); close() }
         Item("В плейлист", Icons.AutoMirrored.Rounded.PlaylistAdd) { close(); addTo(listOf(t)) }
         Item(if (liked) "В любимом" else "В любимое", if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, selected = liked) { close(); like(t) }
         if (Library.canAdd(t, library)) Item("Добавить в чат музыки", Icons.Rounded.LibraryAdd) { close(); toChat(t) }
