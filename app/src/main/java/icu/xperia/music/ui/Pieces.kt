@@ -1,6 +1,6 @@
 package icu.xperia.music.ui
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -82,15 +82,15 @@ fun GroupRow(
     index: Int, count: Int, title: String, subtitle: String, modifier: Modifier = Modifier, selected: Boolean = false,
     onLongClick: (() -> Unit)? = null, onClick: () -> Unit, leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
 ) {
-    val gap = Look.gap == 1
-    val big = rounded(26); val small = if (gap) minOf(big, 6.dp) else 0.dp
-    val top by animateDpAsState(if (selected || index == 0) big else small, label = "top")
-    val bottom by animateDpAsState(if (selected || index == count - 1) big else small, label = "bottom")
-    val shape = RoundedCornerShape(top, top, bottom, bottom)
+    val gap = Look.smoothGap.coerceIn(0f, 1f)
+    val big = rounded(26); val small = minOf(big, 6.dp * gap)
+    val top by animateFloatAsState(if (selected || index == 0) 1f else 0f, label = "top")
+    val bottom by animateFloatAsState(if (selected || index == count - 1) 1f else 0f, label = "bottom")
+    val shape = (small + (big - small) * top).coerceAtLeast(0.dp).let { a -> (small + (big - small) * bottom).coerceAtLeast(0.dp).let { b -> RoundedCornerShape(a, a, b, b) } }
     val c = MaterialTheme.colorScheme
-    val back by animateColorAsState(if (selected) c.primaryContainer else c.surfaceContainer, label = "back")
+    val back = tint(selected, c.primaryContainer, c.surfaceContainer)
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (gap) 1.5.dp else 0.dp).bouncy(shape, onLongClick, onClick = onClick)
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.5.dp * gap).bouncy(shape, onLongClick, onClick = onClick)
             .background(back).heightIn(min = 68.dp).padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
@@ -153,7 +153,7 @@ fun SearchField(value: String, hint: String, modifier: Modifier = Modifier, onCh
 fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val corner by animateDpAsState(if (selected) 20.dp else 12.dp, label = "pill")
-    val back by animateColorAsState(if (selected) c.primary else c.surfaceContainerHigh, label = "pillBack")
+    val back = tint(selected, c.primary, c.surfaceContainerHigh)
     Box(Modifier.bouncy(RoundedCornerShape(corner), onClick = onClick).background(back).heightIn(min = 40.dp).padding(horizontal = 16.dp), Alignment.Center) {
         Text(text, color = if (selected) c.onPrimary else c.onSurfaceVariant, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }

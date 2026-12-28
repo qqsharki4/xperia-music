@@ -12,7 +12,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
@@ -280,7 +279,7 @@ private fun NavBar(selected: Int, onSelect: (Int) -> Unit) {
     Row(Modifier.background(c.surfaceContainerHigh, CircleShape).padding(6.dp), Arrangement.spacedBy(4.dp)) {
         Tab.entries.forEachIndexed { i, t ->
             val on = i == selected
-            val back by animateColorAsState(if (on) c.primary else Color.Transparent, label = "tabBack")
+            val back = tint(on, c.primary, c.primary.copy(alpha = 0f))
             val front = if (on) c.onPrimary else c.onSurfaceVariant
             Row(
                 Modifier.bouncy(CircleShape) { onSelect(i) }.background(back).height(48.dp).padding(horizontal = 16.dp),

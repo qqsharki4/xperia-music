@@ -1,5 +1,11 @@
 package icu.xperia.music.ui
 
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import android.app.Activity
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -101,6 +107,13 @@ fun seedOf(image: ImageBitmap): Seed {
     return Seed(atan2(b, a), (hypot(a, b) * 1.25f).coerceIn(0.07f, 0.17f))
 }
 
+/** Цвет, который плавно переходит вслед за состоянием. Анимируется доля, а не сам цвет: иначе при смене темы он отставал бы от остальных. */
+@Composable
+fun tint(on: Boolean, yes: Color, no: Color): Color {
+    val t by animateFloatAsState(if (on) 1f else 0f, spring(1f, 700f), label = "tint")
+    return lerp(no, yes, t)
+}
+
 /** Оттенок одного цвета, например системного. */
 fun seedOf(color: Color): Seed {
     val (_, a, b) = color.oklab()
@@ -148,7 +161,10 @@ private fun mix(a: ColorScheme, b: ColorScheme, t: Float): ColorScheme = if (t >
     tertiary = lerp(a.tertiary, b.tertiary, t), tertiaryContainer = lerp(a.tertiaryContainer, b.tertiaryContainer, t),
     onTertiaryContainer = lerp(a.onTertiaryContainer, b.onTertiaryContainer, t),
     background = lerp(a.background, b.background, t), surface = lerp(a.surface, b.surface, t), onSurface = lerp(a.onSurface, b.onSurface, t),
-    onSurfaceVariant = lerp(a.onSurfaceVariant, b.onSurfaceVariant, t),
+    onSurfaceVariant = lerp(a.onSurfaceVariant, b.onSurfaceVariant, t), onBackground = lerp(a.onBackground, b.onBackground, t),
+    onSecondary = lerp(a.onSecondary, b.onSecondary, t), onTertiary = lerp(a.onTertiary, b.onTertiary, t), surfaceVariant = lerp(a.surfaceVariant, b.surfaceVariant, t),
+    outline = lerp(a.outline, b.outline, t), outlineVariant = lerp(a.outlineVariant, b.outlineVariant, t),
+    inverseSurface = lerp(a.inverseSurface, b.inverseSurface, t), inverseOnSurface = lerp(a.inverseOnSurface, b.inverseOnSurface, t), inversePrimary = lerp(a.inversePrimary, b.inversePrimary, t),
     surfaceContainerLow = lerp(a.surfaceContainerLow, b.surfaceContainerLow, t), surfaceContainer = lerp(a.surfaceContainer, b.surfaceContainer, t),
     surfaceContainerHigh = lerp(a.surfaceContainerHigh, b.surfaceContainerHigh, t),
     surfaceContainerHighest = lerp(a.surfaceContainerHighest, b.surfaceContainerHighest, t),
@@ -191,7 +207,10 @@ fun AppTheme(content: @Composable () -> Unit) {
         to = target
         progress.snapTo(0f)
         // Под открытым плеером приложения не видно: перекрашивать его плавно значит зря тормозить плеер
-        if (PlayerSheet.covers) progress.snapTo(1f) else progress.animateTo(1f, tween(600))
+        if (PlayerSheet.covers || Curtain.closed) progress.snapTo(1f) else progress.animateTo(1f, tween(500, easing = LinearOutSlowInEasing))
     }
-    MaterialExpressiveTheme(mix(from, to, progress.value), MotionScheme.expressive(), typography = typography, content = content)
+    Look.Follow()
+    MaterialExpressiveTheme(mix(from, to, progress.value), MotionScheme.expressive(), typography = typography) {
+        Box(Modifier.fillMaxSize()) { content(); Curtain.Cover() }
+    }
 }

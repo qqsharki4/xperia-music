@@ -1,8 +1,10 @@
 package icu.xperia.music.ui
 
+import androidx.compose.animation.core.updateTransition
 import android.graphics.Bitmap
 import android.graphics.Paint
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +31,14 @@ import kotlinx.coroutines.withContext
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+/** Фон плеера, при смене вида старый растворяется в новом. */
+@OptIn(ExperimentalAnimationApi::class)
+@Composable
+internal fun Backdrop(c: PlayerColors, clock: PlayClock, track: Track?, artwork: ByteArray?, dim: () -> Float) {
+    val change = updateTransition(Back.entries.getOrElse(Look.back) { Back.Live }, label = "backdrop")
+    change.Crossfade(Modifier.fillMaxSize().drawBehind { if (change.isRunning) drawRect(c.background) }, tween(500)) { Backdrop(it, c, clock, track, artwork, dim = dim) }
+}
 
 /** Фон плеера. dim: насколько его приглушить под текстом и очередью (0..1). */
 @Composable
@@ -94,7 +104,7 @@ private fun Blurred(c: PlayerColors, track: Track?, artwork: ByteArray?, dim: ()
                 drawImage(now, dstOffset = IntOffset(((size.width - side) / 2).roundToInt(), ((size.height - side) / 2).roundToInt()), dstSize = IntSize(side, side), filterQuality = FilterQuality.High)
             }
             // Подложка, на которой читаются надписи
-            drawRect(c.background, alpha = ((if (c.to.dark) 0.55f else 0.62f) + 0.22f * dim()).coerceIn(0f, 1f))
+            drawRect(c.background, alpha = (0.62f - 0.07f * c.night + 0.22f * dim()).coerceIn(0f, 1f))
         }
     }
 }

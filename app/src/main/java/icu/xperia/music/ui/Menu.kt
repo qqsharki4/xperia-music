@@ -1,6 +1,5 @@
 package icu.xperia.music.ui
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -67,7 +66,7 @@ fun Item(text: String, icon: ImageVector? = null, selected: Boolean = false, dan
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val corner by animateDpAsState(if (pressed) 24.dp else 16.dp, label = "corner")
-    val back by animateColorAsState(if (selected) c.tertiaryContainer else Color.Transparent, label = "back")
+    val back = tint(selected, c.tertiaryContainer, c.tertiaryContainer.copy(alpha = 0f))
     val ink = when { danger -> c.error; selected -> c.onTertiaryContainer; else -> c.onSurface }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(corner)).background(back).clickable(source, ripple(), onClick = onClick)

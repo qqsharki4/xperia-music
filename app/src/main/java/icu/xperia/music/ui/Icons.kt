@@ -1,6 +1,5 @@
 package icu.xperia.music.ui
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -77,7 +76,7 @@ fun IconScreen(onBack: () -> Unit) {
 private fun IconTile(icon: AppIcon, label: String, on: Boolean, size: Dp, text: TextStyle, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val corner by animateDpAsState(rounded(if (on) 36 else 24), label = "corner")
-    val back by animateColorAsState(if (on) c.primaryContainer else c.surfaceContainer, label = "back")
+    val back = tint(on, c.primaryContainer, c.surfaceContainer)
     Column(
         modifier.fillMaxWidth().semantics { selected = on }.bouncy(RoundedCornerShape(corner), onClick = onClick).background(back).padding(horizontal = 6.dp, vertical = 14.dp),
         Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally,

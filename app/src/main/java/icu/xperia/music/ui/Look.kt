@@ -1,5 +1,10 @@
 package icu.xperia.music.ui
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
@@ -55,11 +60,22 @@ object Look {
     /** Фон большого плеера, номер из [Back]. */
     var back by kept("look_back", 0)
 
+    /** То же, что corner и gap, но доезжает до нового значения плавно. */
+    var smoothCorner by mutableFloatStateOf(CORNER.toFloat()); private set
+    var smoothGap by mutableFloatStateOf(1f); private set
+
+    @Composable
+    fun Follow() {
+        LaunchedEffect(corner) { animate(smoothCorner, corner.toFloat(), 0f, spring(1f, 700f)) { v, _ -> smoothCorner = v } }
+        LaunchedEffect(gap) { animate(smoothGap, gap.toFloat(), 0f, spring(1f, 400f)) { v, _ -> smoothGap = v } }
+    }
+
     fun init(context: Context) {
         p = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         all.forEach { it.state.intValue = p.getInt(it.key, it.start) }
         // Раньше был только выключатель живого фона
         if (!p.contains("look_back") && !p.getBoolean("glow", true)) back = Back.Plain.ordinal
+        smoothCorner = corner.toFloat(); smoothGap = gap.toFloat()
     }
 
     val changed get() = all.any { it.state.intValue != it.start }
@@ -77,7 +93,7 @@ object Look {
 enum class Back(val label: String) { Live("Живой"), Smooth("Плавный"), Dots("Точки"), Cover("Обложка"), Plain("Простой") }
 
 /** Скругление с поправкой на настройку. Число: сколько было бы при обычной. */
-fun rounded(size: Int): Dp = (size.toFloat() * Look.corner / Look.CORNER).dp
+fun rounded(size: Int): Dp = (size * Look.smoothCorner / Look.CORNER).coerceAtLeast(0f).dp
 
 fun card(size: Int) = RoundedCornerShape(rounded(size))
 

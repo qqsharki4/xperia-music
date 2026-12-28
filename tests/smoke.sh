@@ -176,7 +176,7 @@ for x in 25 60 1020 1055; do adb shell input tap $x $y; sleep 1; done; adb exec-
 entry() { adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $P | tail -1 | tr -d '\r'; }
 [ "$(entry)" = "$P/.IconFunnel" ] || fail "иконка по умолчанию не та: $(entry)"
 desc Настройки; adb shell input swipe 540 1500 540 900 600; sleep 2; tap 'Оформление' settings; sleep 3
-tap 'Чёрная' look; sleep 2; adb exec-out screencap -p > out/look_black.png; tap 'Динамические цвета' look2; sleep 2; adb exec-out screencap -p > out/look_own.png
+tap 'Чёрная' look; adb exec-out screencap -p > out/look_curtain.png; sleep 2; adb exec-out screencap -p > out/look_black.png; tap 'Динамические цвета' look2; sleep 2; adb exec-out screencap -p > out/look_own.png
 adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/look3.xml; grep -q 'Мятный' out/look3.xml || fail "не открылся выбор своего цвета"
 adb shell input swipe 540 1700 540 500 500; sleep 2; adb exec-out screencap -p > out/look_down.png; adb shell input swipe 540 1700 540 300 400; sleep 2; adb exec-out screencap -p > out/look_end.png
 tap 'Вернуть как было' look4; sleep 2; adb shell input swipe 540 600 540 2000 200; sleep 2; adb exec-out screencap -p > out/look_reset.png

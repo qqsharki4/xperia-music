@@ -1,5 +1,6 @@
 package icu.xperia.music.ui
 
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.animation.core.Animatable
@@ -109,24 +110,34 @@ internal fun <T> fading(): FiniteAnimationSpec<T> = spring(1f, 1600f)
 
 // ---------- Цвета ----------
 
-/** Краски плеера из цвета обложки. */
-internal class Tones(seed: Seed, val dark: Boolean, black: Boolean) {
-    private fun t(night: Int, day: Int, chroma: Float) = tone(if (dark) night else day, minOf(chroma, seedChroma), hue)
-    private val hue = seed.hue
-    private val seedChroma = seed.chroma
-    val background = if (black) Color.Black else t(10, 98, 0.016f)
-    val container = t(17, 93, 0.022f)
-    val text = t(93, 10, 0.012f)
-    val second = t(70, 44, 0.028f)
-    val icon = t(90, 14, 0.022f)
-    val accent = t(80, 40, 0.17f)
-    val onAccent = t(20, 100, 0.10f)
-    val tonal = t(30, 90, 0.065f)
-    val onTonal = t(90, 30, if (dark) 0.065f else 0.10f)
-    val track = t(24, 90, 0.045f)
-    val buffer = lerp(track, accent, 0.35f)
-    val glow = listOf(0f to (42 to 78), 0.87f to (48 to 84), -0.61f to (36 to 74), 0f to (60 to 88))
-        .map { (turn, l) -> tone(if (dark) l.first else l.second, seedChroma, hue + turn) }
+/** Краски плеера из цвета обложки. night: насколько тема тёмная, при смене темы бывает и посередине. */
+internal class Tones(val night: Float, private val all: List<Color>) {
+    val background get() = all[0]
+    val container get() = all[1]
+    val text get() = all[2]
+    val second get() = all[3]
+    val icon get() = all[4]
+    val accent get() = all[5]
+    val onAccent get() = all[6]
+    val tonal get() = all[7]
+    val onTonal get() = all[8]
+    val track get() = all[9]
+    val buffer get() = all[10]
+    val glow = all.subList(11, 15)
+
+    fun toward(b: Tones, t: Float) = if (t >= 1f) b else Tones(night + (b.night - night) * t, all.zip(b.all) { x, y -> lerp(x, y, t) })
+
+    companion object {
+        fun of(seed: Seed, dark: Boolean, black: Boolean): Tones {
+            fun t(night: Int, day: Int, chroma: Float) = tone(if (dark) night else day, minOf(chroma, seed.chroma), seed.hue)
+            val accent = t(80, 40, 0.17f)
+            val track = t(24, 90, 0.045f)
+            return Tones(if (dark) 1f else 0f, listOf(
+                if (black) Color.Black else t(10, 98, 0.016f), t(17, 93, 0.022f), t(93, 10, 0.012f), t(70, 44, 0.028f), t(90, 14, 0.022f),
+                accent, t(20, 100, 0.10f), t(30, 90, 0.065f), t(90, 30, if (dark) 0.065f else 0.10f), track, lerp(track, accent, 0.35f),
+            ) + listOf(0f to (42 to 78), 0.87f to (48 to 84), -0.61f to (36 to 74), 0f to (60 to 88)).map { (turn, l) -> tone(if (dark) l.first else l.second, seed.chroma, seed.hue + turn) })
+        }
+    }
 }
 
 /** Цвета перетекают при смене трека. Читать только при рисовании: тогда экран не пересобирается. */
@@ -135,6 +146,7 @@ internal class PlayerColors(start: Tones) {
     var to by mutableStateOf(start)
     val progress = Animatable(1f)
     fun mix(pick: (Tones) -> Color): Color = progress.value.let { if (it >= 1f) pick(to) else lerp(pick(from), pick(to), it) }
+    val night get() = progress.value.let { from.night + (to.night - from.night) * it }
     val background get() = mix { it.background }
     val container get() = mix { it.container }
     val text get() = mix { it.text }
@@ -153,14 +165,14 @@ internal fun rememberPlayerColors(): PlayerColors {
     val seed = rememberSeed(player = true)
     val dark = isDark()
     val black = Look.theme == 3
-    val target = remember(seed, dark, black) { Tones(seed, dark, black) }
+    val target = remember(seed, dark, black) { Tones.of(seed, dark, black) }
     val colors = remember { PlayerColors(target) }
     LaunchedEffect(target) {
         if (target === colors.to) return@LaunchedEffect
-        colors.from = colors.to
+        colors.from = colors.from.toward(colors.to, colors.progress.value) // и посреди перехода без скачка
         colors.to = target
         colors.progress.snapTo(0f)
-        colors.progress.animateTo(1f, tween(450))
+        colors.progress.animateTo(1f, tween(450, easing = LinearOutSlowInEasing))
     }
     return colors
 }
@@ -286,7 +298,6 @@ internal fun Glow(c: PlayerColors, clock: PlayClock, live: Boolean, dim: () -> F
         val bass = if (live) clock.bass else 0f
         val turn = if (live) clock.turn else 0.6f
         val w = size.width; val h = size.height
-        val dark = c.to.dark
         val strength = presence.value * (1 - 0.55f * dim())
         val back = c.background
         drawRect(back) // непрозрачный слой: бледные цвета не округляются
@@ -294,7 +305,7 @@ internal fun Glow(c: PlayerColors, clock: PlayClock, live: Boolean, dim: () -> F
         for (i in 0..3) {
             val a = turn * GLOW_SPIN[i] + i * PI.toFloat() / 2
             val r = w * GLOW_SIZE[i] * (1 + 0.05f * beat + 0.1f * bass)
-            val alpha = ((if (dark) 0.32f else 0.22f) - 0.025f * i + 0.10f * beat + 0.08f * bass) * strength
+            val alpha = (0.22f + 0.10f * c.night - 0.025f * i + 0.10f * beat + 0.08f * bass) * strength
             val paint = light(i, c.mix { it.glow[i] })
             paint.alpha = (alpha * 255).roundToInt().coerceIn(0, 240)
             val saved = canvas.save()

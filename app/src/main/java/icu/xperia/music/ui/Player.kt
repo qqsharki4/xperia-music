@@ -27,7 +27,6 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -230,7 +229,7 @@ private fun PlayButton(state: PlayerState, modifier: Modifier, playingCorner: In
 @Composable
 fun Round(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    val back by animateColorAsState(if (on) c.primary else c.surfaceContainerHighest.copy(alpha = 0.6f), label = "round")
+    val back = tint(on, c.primary, c.surfaceContainerHighest.copy(alpha = 0.6f))
     Box(Modifier.bouncy(CircleShape, onClick = onClick).background(back).size(44.dp), Alignment.Center) {
         Icon(icon, label, tint = if (on) c.onPrimary else c.onSurface)
     }
@@ -378,7 +377,6 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
     var sources by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) } // поле поиска активно
     var rate by remember { mutableFloatStateOf(0f) } // идёт перемотка удержанием
-    val backdrop = Back.entries.getOrElse(Look.back) { Back.Live }
     val pull = PlayerSheet.pull
     val shade = remember { Shade(scope, pull) }
     val lists by Shelf.playlists.collectAsState()
@@ -416,7 +414,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
             }
         }
 
-        Backdrop(backdrop, c, clock, track, state.artwork) { m.value.coerceIn(0f, 1f) }
+        Backdrop(c, clock, track, state.artwork) { m.value.coerceIn(0f, 1f) }
 
         // Обложки. Тянуть вбок: другой трек
         val page = g.cover + 24 * density.density
