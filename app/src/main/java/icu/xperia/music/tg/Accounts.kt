@@ -67,7 +67,17 @@ object Accounts {
         Prefs.activeAccount = id
     }
 
+    /** Из какого аккаунта добавляли новый: туда и возвращаемся, если передумали. */
+    private var previous: Int? = null
+
+    /** Главный экран откроется сразу на настройках: оттуда уходили добавлять или удалять аккаунт. */
+    var backToSettings = false
+
+    /** Куда вернуться со входа. null: других аккаунтов нет. */
+    fun returnFrom(id: Int): Account? = list.value.filter { it.id != id }.let { all -> all.find { it.id == previous } ?: all.firstOrNull { it.name.isNotEmpty() } }
+
     fun add() {
+        previous = activeId.value
         val id = (list.value.maxOf { it.id }) + 1
         list.update { it + Account(id) }
         save()
@@ -82,9 +92,10 @@ object Accounts {
     /** Вызывается, когда TDLib закрыт насовсем: файлы аккаунта больше никто не держит. */
     fun drop(id: Int) {
         if (list.value.size > 1) {
+            // Сначала переключиться, иначе на миг открылся бы первый попавшийся аккаунт
+            if (activeId.value == id) { backToSettings = true; switchTo((returnFrom(id) ?: list.value.first { it.id != id }).id) }
             list.update { all -> all.filterNot { it.id == id } }
             clients.remove(id)
-            if (activeId.value == id) switchTo(list.value.first().id)
             save()
         }
         folder(id).deleteRecursively()

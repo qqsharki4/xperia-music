@@ -74,7 +74,7 @@ fun SettingsScreen(open: (String) -> Unit) {
             val on = a.id == account.id
             GroupRow(
                 i, accounts.size + 1, a.label, "api_id ${if (a.hasApi) a.apiId else "не указан"} · ${plural(a.chats.size, "чат", "чата", "чатов")} с музыкой",
-                selected = on, onClick = { Accounts.switchTo(a.id) },
+                selected = on, onClick = { if (!on) { Accounts.backToSettings = true; Accounts.switchTo(a.id) } },
                 leading = {
                     val c = MaterialTheme.colorScheme
                     Box(Modifier.size(44.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(if (on) c.primary else c.secondaryContainer), Alignment.Center) {

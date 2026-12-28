@@ -36,9 +36,16 @@ if [ $PART != live ]; then
 launch 25; shot 2_phone
 grep -q 'Номер телефона' out/2_phone.xml || fail "TDLib не дошёл до ввода номера"
 adb shell cat $D/files/plugins/smoke/settings.json | tee out/plugin.json | grep -q loaded || fail "плагин не загрузился"
-xy=$(grep -oP 'text="Прокси этого аккаунта".*?bounds="\K[^"]+' out/2_phone.xml | head -1 | tr '][,' '   ')
-read -r a b c d <<< "$xy"; adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 5; shot 3_proxy
+press() { read -r a b c d <<< "$(grep -oP "$1\".*?bounds=\"\K[^\"]+" "out/$2.xml" | head -1 | tr '][,' '   ')"; [ -n "${d:-}" ] || fail "на входе нет «$1»"; adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 3; }
+press 'content-desc="Прокси' 2_phone; shot 3_proxy
 grep -q 'Без прокси' out/3_proxy.xml || fail "нет экрана прокси"
+adb shell input keyevent BACK; sleep 2; press 'content-desc="Выбрать страну' 2_phone; shot 4_list; press 'text="Название или код' 4_list; adb shell input text 998; sleep 2; shot 4_country
+grep -q 'Узбекистан' out/4_country.xml || fail "нет страны по коду"
+press 'text="Узбекистан' 4_country; sleep 1; shot 5_number
+for k in 9 0 1; do press "text=\"$k" 5_number; done
+adb shell input text 234567; sleep 1; shot 6_number; press 'content-desc="Дальше' 6_number; shot 7_sure
+grep -q '+998 90 123 45 67' out/7_sure.xml || fail "номер набрался неправильно"
+adb shell input keyevent BACK; sleep 1
 adb shell pidof $P >/dev/null || fail "процесс умер"
 
 fi
@@ -164,6 +171,12 @@ adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml
 adb shell input swipe 540 1500 540 500 500; sleep 3; adb exec-out screencap -p > out/icons3.png
 adb shell input keyevent HOME; sleep 2; adb shell input swipe 540 1900 540 500 300; sleep 3; adb exec-out screencap -p > out/launcher.png; adb shell input keyevent HOME; sleep 1
 adb shell am start -W -n $P/.IconTornadoCyberpunk | grep -q 'Status: ok' || fail "новая иконка не открывает приложение"; sleep 2; adb shell input keyevent BACK; sleep 2; desc Музыка
+
+# «Добавить аккаунт» и назад: снова настройки, а не главная
+desc Настройки; adb shell input swipe 540 700 540 1800 200; sleep 2; adb exec-out screencap -p > out/add0.png; tap 'Добавить аккаунт' add; sleep 5; seen0() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q "$1"; }
+adb exec-out screencap -p > out/add1.png; seen0 api_hash || fail "не открылся вход в новый аккаунт"
+adb shell input keyevent BACK; sleep 4; adb exec-out screencap -p > out/add2.png; seen0 'Добавить аккаунт' || fail "после отмены входа открылись не настройки"
+seen0 'Новый аккаунт' && fail "отменённый аккаунт остался в списке"; desc Музыка
 
 # Закрыли приложение совсем: трек и место в нём остались
 info() { adb shell dumpsys media_session | grep -A40 "package=$P"; }

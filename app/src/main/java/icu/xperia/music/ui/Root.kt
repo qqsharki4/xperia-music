@@ -115,7 +115,7 @@ fun Root() {
                 when {
                     Demo.screen == "login:chats" -> ChatPicker(first = true) {}
                     Demo.login != null -> LoginScreen(Demo.login!!)
-                    Demo.on -> Home()
+                    Demo.on && account.id == 0 -> Home()
                     state is TdApi.AuthorizationStateReady -> {
                         var picking by remember { mutableStateOf(account.chats.isEmpty()) }
                         if (picking) ChatPicker(first = true) { picking = false } else Home()
@@ -149,7 +149,7 @@ private fun withPlayer(screen: String) = screen.substringBefore('/') in setOf("a
 
 @Composable
 private fun Home() {
-    var tab by rememberSaveable { mutableIntStateOf(Demo.screen.toIntOrNull() ?: 0) }
+    var tab by rememberSaveable { mutableIntStateOf(if (Accounts.backToSettings) Tab.Settings.ordinal else Demo.screen.toIntOrNull() ?: 0) }
     var stack by rememberSaveable { mutableStateOf(Demo.layer?.let { listOf(it) } ?: emptyList()) }
     var playerOpen by rememberSaveable { mutableStateOf(Demo.screen in setOf("player", "queue", "lyrics", "flow")) }
     var adding by remember { mutableStateOf<List<Track>?>(null) }
@@ -188,7 +188,7 @@ private fun Home() {
             }
         }
     }
-    LaunchedEffect(Unit) { Playback.restore() }
+    LaunchedEffect(Unit) { Accounts.backToSettings = false; Playback.restore() }
     // Вкладка, с которой ушли, помнит поиск, прокрутку и выбранный раздел
     val tabs = rememberSaveableStateHolder()
     val tabBack = rememberBack(tab != 0) { tab = 0 }
