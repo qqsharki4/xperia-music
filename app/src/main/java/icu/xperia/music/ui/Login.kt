@@ -224,6 +224,7 @@ fun LoginScreen(state: TdApi.AuthorizationState) {
                     Stage.QR -> (now as? TdApi.AuthorizationStateWaitOtherDeviceConfirmation)?.let { s ->
                         Page {
                             Qr(s.link)
+                            Spacer(Modifier.height(20.dp))
                             Words("Вход по QR-коду", "")
                             Column(Modifier.padding(top = 8.dp).widthIn(max = 420.dp)) {
                                 Step("1", "Открой Telegram на другом устройстве")
