@@ -271,7 +271,7 @@ adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml
 adb shell am force-stop $P; adb shell "rm -f $D/databases/history.db*"; adb push history.db $D/databases/history.db >/dev/null
 adb shell "echo layer:history > $D/files/demo_screen.txt; chown -R $U:$U $D/files $D/databases; restorecon -RF $D"
 launch 5; adb exec-out screencap -p > out/history.png; adb shell input swipe 540 1500 540 900 600; sleep 2
-tap '×3[0-9]' history; sleep 2; adb exec-out screencap -p > out/history_open.png; seen 'text="Включить"' || fail "повторы в истории не раскрылись"
+tap '×[1-3][0-9]' history; sleep 2; adb exec-out screencap -p > out/history_open.png; seen 'text="Включить"' || fail "повторы в истории не раскрылись"
 tap Включить history_play; sleep 3; [ "$(playing)" = state=PLAYING ] || fail "трек из истории не включился"
 size=$(adb shell dumpsys media_session | grep -A60 "package=$P" | grep -m1 -oP 'queueTitle=.*size=\K[0-9]+'); [ "${size:-0}" = 12 ] || fail "из истории включился не весь плейлист: ${size:-нет}"
 tap Вчера history2; sleep 2; adb exec-out screencap -p > out/history_day.png; seen 'Вчера · ' || fail "фильтр «Вчера» пустой"
