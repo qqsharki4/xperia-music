@@ -107,7 +107,7 @@ fun LibraryScreen() {
                 Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp)) {
                     // Несколько чатов: название открывает выбор, какой показывать
                     Box {
-                        Row(if (account.chats.size > 1) Modifier.bouncy(RoundedCornerShape(16.dp)) { choosing = true } else Modifier, verticalAlignment = Alignment.CenterVertically) {
+                        Row(if (account.chats.size > 1) Modifier.bouncy(card(16)) { choosing = true } else Modifier, verticalAlignment = Alignment.CenterVertically) {
                             Text(title, Modifier.weight(1f, false), style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (account.chats.size > 1) Icon(Icons.Rounded.KeyboardArrowDown, "Выбрать чат", Modifier.padding(start = 6.dp).size(32.dp), c.primary)
                         }
@@ -132,7 +132,7 @@ fun LibraryScreen() {
                 "artists" -> { artists(artists, open); return@LazyColumn }
                 "playlists" -> {
                     item { Spacer(Modifier.height(12.dp)) }
-                    item { GroupRow(0, lists.size + 1, "Новый плейлист", "", onClick = { naming = true }, leading = { Badge(Icons.Rounded.Add, RoundedCornerShape(16.dp), size = 52.dp) }) }
+                    item { GroupRow(0, lists.size + 1, "Новый плейлист", "", onClick = { naming = true }, leading = { Badge(Icons.Rounded.Add, card(16), size = 52.dp) }) }
                     itemsIndexed(lists, key = { _, p -> p.id }) { i, p -> PlaylistRow(p, i + 1, lists.size + 1) { open("playlist/${p.id}") } }
                     return@LazyColumn
                 }
@@ -154,8 +154,8 @@ fun LibraryScreen() {
                 item {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         itemsIndexed(all.take(12), key = { _, t -> t.key }) { i, t ->
-                            Column(Modifier.width(148.dp).bouncy(RoundedCornerShape(26.dp)) { Playback.tap(all, i, origin) }) {
-                                Cover(t, RoundedCornerShape(26.dp), Modifier.size(148.dp), size = CARD)
+                            Column(Modifier.width(148.dp).bouncy(card(26)) { Playback.tap(all, i, origin) }) {
+                                Cover(t, card(26), Modifier.size(148.dp), size = CARD)
                                 Text(t.title, Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(t.artist, Modifier.padding(horizontal = 6.dp).padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -233,8 +233,8 @@ fun TrackRow(t: Track, index: Int, count: Int, onClick: () -> Unit, menu: @Compo
 
 /** Обложка в списке. Поверх играющей прыгают полоски. */
 @Composable
-fun PlayingCover(t: Track, active: Boolean, playing: Boolean) = Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)), Alignment.Center) {
-    Cover(t, RoundedCornerShape(16.dp), Modifier.fillMaxSize())
+fun PlayingCover(t: Track, active: Boolean, playing: Boolean) = Box(Modifier.size(52.dp).clip(card(16)), Alignment.Center) {
+    Cover(t, card(16), Modifier.fillMaxSize())
     if (active) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)))
         Equalizer(playing, MaterialTheme.colorScheme.onPrimaryContainer)

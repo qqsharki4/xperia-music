@@ -82,14 +82,15 @@ fun GroupRow(
     index: Int, count: Int, title: String, subtitle: String, modifier: Modifier = Modifier, selected: Boolean = false,
     onLongClick: (() -> Unit)? = null, onClick: () -> Unit, leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
 ) {
-    val big = 26.dp; val small = 6.dp
+    val gap = Look.gap == 1
+    val big = rounded(26); val small = if (gap) minOf(big, 6.dp) else 0.dp
     val top by animateDpAsState(if (selected || index == 0) big else small, label = "top")
     val bottom by animateDpAsState(if (selected || index == count - 1) big else small, label = "bottom")
     val shape = RoundedCornerShape(top, top, bottom, bottom)
     val c = MaterialTheme.colorScheme
     val back by animateColorAsState(if (selected) c.primaryContainer else c.surfaceContainer, label = "back")
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.5.dp).bouncy(shape, onLongClick, onClick = onClick)
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (gap) 1.5.dp else 0.dp).bouncy(shape, onLongClick, onClick = onClick)
             .background(back).heightIn(min = 68.dp).padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
@@ -117,7 +118,7 @@ fun Tile(icon: ImageVector, text: String, modifier: Modifier, strong: Boolean = 
     val back = if (strong) c.primary else c.secondaryContainer
     val front = if (strong) c.onPrimary else c.onSecondaryContainer
     Row(
-        modifier.graphicsLayer { alpha = if (enabled) 1f else 0.4f }.bouncy(RoundedCornerShape(22.dp), enabled = enabled, onClick = onClick)
+        modifier.graphicsLayer { alpha = if (enabled) 1f else 0.4f }.bouncy(card(22), enabled = enabled, onClick = onClick)
             .background(back).heightIn(min = 60.dp).padding(horizontal = 16.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {

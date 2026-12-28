@@ -76,7 +76,7 @@ fun IconScreen(onBack: () -> Unit) {
 @Composable
 private fun IconTile(icon: AppIcon, label: String, on: Boolean, size: Dp, text: TextStyle, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    val corner by animateDpAsState(if (on) 36.dp else 24.dp, label = "corner")
+    val corner by animateDpAsState(rounded(if (on) 36 else 24), label = "corner")
     val back by animateColorAsState(if (on) c.primaryContainer else c.surfaceContainer, label = "back")
     Column(
         modifier.fillMaxWidth().semantics { selected = on }.bouncy(RoundedCornerShape(corner), onClick = onClick).background(back).padding(horizontal = 6.dp, vertical = 14.dp),

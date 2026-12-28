@@ -18,6 +18,7 @@ class App : Application() {
         instance = this
         installCrashLog()
         Prefs.init(this)
+        icu.xperia.music.ui.Look.init(this)
         History.init(this)
         Shelf.init(this)
         Accounts.init()

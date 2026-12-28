@@ -166,7 +166,7 @@ fun SearchScreen() {
                             Playback.tap(playable, playable.indexOf(t))
                         }
                     },
-                    leading = { if (t != null) PlayingCover(t, active, state.active) else Badge(Icons.Rounded.MusicNote, RoundedCornerShape(16.dp), size = 52.dp) },
+                    leading = { if (t != null) PlayingCover(t, active, state.active) else Badge(Icons.Rounded.MusicNote, card(16), size = 52.dp) },
                     trailing = {
                         val status = added[f.resultId] ?: if (own != null) true else null
                         Box(Modifier.padding(end = 8.dp).bouncy(CircleShape, enabled = added[f.resultId] == null) { if (own != null) again = f else add(f, false) }

@@ -214,9 +214,9 @@ fun StatsScreen() {
             Pair2({ Number(hours(n.perDayMs), "в среднем за день", c.surfaceContainer, c.onSurface, it) }, { Number("${n.skippedPercent}%", "пропущено раньше половины", c.surfaceContainer, c.onSurface, it) })
             n.bestDay?.let { (day, ms) -> Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { Number(hours(ms), "самый музыкальный день: ${day.pretty()}", c.surfaceContainer, c.onSurface, Modifier.fillMaxWidth()) } }
         }
-        top("Любимые треки", r.tracks, tracksLimit, RoundedCornerShape(16.dp)) { row -> if (row.track != null) Origin.play(row.track, "") else open("artist/${who.of(row.key.second, row.key.first).first()}") }
+        top("Любимые треки", r.tracks, tracksLimit, card(16)) { row -> if (row.track != null) Origin.play(row.track, "") else open("artist/${who.of(row.key.second, row.key.first).first()}") }
         top("Любимые исполнители", r.artists, artistsLimit, CircleShape) { row -> open("artist/${row.key.first}") }
-        top("Любимые альбомы", r.albums, albumsLimit, RoundedCornerShape(16.dp)) { row ->
+        top("Любимые альбомы", r.albums, albumsLimit, card(16)) { row ->
             Shelf.albums(library, tags).find { a -> a.tracks.any { it.uniqueId == row.track?.uniqueId } }?.let { open("album/${it.key}") }
         }
         item(key = "when") {
@@ -329,7 +329,7 @@ private fun RunRow(r: Run, i: Int, count: Int, t: Track?, open: Boolean, onToggl
     val tail = if (many) " · " + (if (r.listenedMs < 60_000) "${r.listenedMs / 1000} сек" else hours(r.listenedMs)) else if (r.last.counted) "" else " · не дослушано"
     Column(Modifier.animateContentSize()) {
         GroupRow(i, count, r.last.title, "${r.last.artist} · $at$tail", onClick = { if (many) onToggle() else t?.let { Origin.play(it, r.last.origin) } },
-            leading = { if (t != null) Cover(t, RoundedCornerShape(16.dp), Modifier.size(48.dp)) else Badge(Icons.Rounded.MusicNote, RoundedCornerShape(16.dp), size = 48.dp) },
+            leading = { if (t != null) Cover(t, card(16), Modifier.size(48.dp)) else Badge(Icons.Rounded.MusicNote, card(16), size = 48.dp) },
             trailing = if (!many) null else { {
                 Row(Modifier.padding(end = 10.dp).clip(CircleShape).background(c.secondaryContainer).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("×${r.plays.size}", style = MaterialTheme.typography.labelLarge, color = c.onSecondaryContainer)
@@ -364,7 +364,7 @@ private fun DayPicker(days: Set<Long>, now: Long?, onClose: () -> Unit, onPick: 
 
 @Composable
 private fun Card(back: Color, content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(back).padding(22.dp), content = content)
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(card(32)).background(back).padding(22.dp), content = content)
 
 /** Две плитки одной высоты. */
 @Composable
@@ -375,7 +375,7 @@ private fun Pair2(left: @Composable (Modifier) -> Unit, right: @Composable (Modi
 
 @Composable
 private fun Number(value: String, label: String, back: Color, front: Color, modifier: Modifier) =
-    Column(modifier.clip(RoundedCornerShape(28.dp)).background(back).padding(20.dp)) {
+    Column(modifier.clip(card(28)).background(back).padding(20.dp)) {
         Text(value, style = MaterialTheme.typography.headlineMedium, color = front, maxLines = 1)
         Text(label, style = MaterialTheme.typography.bodyMedium, color = front.copy(alpha = 0.75f))
     }

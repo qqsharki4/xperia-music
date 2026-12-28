@@ -74,8 +74,8 @@ fi
 if [ $PART != live ]; then
 for theme in yes no; do
   adb shell cmd uimode night $theme >/dev/null
-  for s in 0 1 2 3 player queue lyrics albums playlists artists "layer:album/плёнка|лето в осаке" layer:playlist/2 "layer:artist/Лето в Осаке" layer:fill/3 layer:history layer:transfer layer:icon proxy plugins scan login:phone login:code login:password login:qr login:chats; do
-    [ $theme = no ] && case $s in 0|2|player|lyrics|login:phone) ;; *) continue;; esac
+  for s in 0 1 2 3 player queue lyrics albums playlists artists "layer:album/плёнка|лето в осаке" layer:playlist/2 "layer:artist/Лето в Осаке" layer:fill/3 layer:history layer:transfer layer:icon layer:look proxy plugins scan login:phone login:code login:password login:qr login:chats; do
+    [ $theme = no ] && case $s in 0|2|layer:look|player|lyrics|login:phone) ;; *) continue;; esac
     adb shell am force-stop $P
     adb shell "echo '$s' > $D/files/demo_screen.txt; chown -R $U:$U $D/shared_prefs $D/files $D/databases; restorecon -RF $D"
     launch 5
@@ -86,6 +86,19 @@ for theme in yes no; do
     if [ $s = 2 ] && [ $theme = yes ]; then for k in 1 2 3 4 5; do adb shell input swipe 540 1450 540 300 500; sleep 1; adb exec-out screencap -p > out/demo_2_$k.png; done; fi
   done
 done
+
+# Другое оформление: тема, свой цвет, скругление, фон плеера
+adb shell cmd uimode night yes >/dev/null; k=0
+for v in "1 2 145 8 0 1" "3 2 25 34 1 2" "2 0 284 26 1 3" "1 0 284 0 0 3" "3 1 284 26 1 1"; do
+  read -r th so hu co ga ba <<< "$v"; k=$((k+1))
+  sed "s#</map>#<int name=\"look_theme\" value=\"$th\" /><int name=\"look_source\" value=\"$so\" /><int name=\"look_hue\" value=\"$hu\" /><int name=\"look_corner\" value=\"$co\" /><int name=\"look_gap\" value=\"$ga\" /><int name=\"look_back\" value=\"$ba\" /></map>#" s2.xml > s4.xml
+  for s in 0 player layer:look; do
+    adb shell am force-stop $P; adb push s4.xml $D/shared_prefs/settings.xml >/dev/null
+    adb shell "echo '$s' > $D/files/demo_screen.txt; chown -R $U:$U $D/shared_prefs $D/files; restorecon -RF $D"
+    launch 5; adb exec-out screencap -p > "out/look${k}_${s#layer:}.png"
+  done
+done
+adb shell am force-stop $P; adb push s2.xml $D/shared_prefs/settings.xml >/dev/null; adb shell "chown -R $U:$U $D/shared_prefs; restorecon -RF $D"
 
 fi
 if [ $PART = screens ]; then adb logcat -d > out/logcat.txt; echo "SMOKE OK $PART"; exit 0; fi
@@ -162,7 +175,12 @@ for x in 25 60 1020 1055; do adb shell input tap $x $y; sleep 1; done; adb exec-
 # Выбор иконки: лаунчер получает другую, приложение при этом не закрывается
 entry() { adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $P | tail -1 | tr -d '\r'; }
 [ "$(entry)" = "$P/.IconFunnel" ] || fail "иконка по умолчанию не та: $(entry)"
-desc Настройки; adb shell input swipe 540 1500 540 900 600; sleep 2; tap 'Иконка приложения' settings; sleep 3; adb exec-out screencap -p > out/icons.png
+desc Настройки; adb shell input swipe 540 1500 540 900 600; sleep 2; tap 'Оформление' settings; sleep 3
+tap 'Чёрная' look; sleep 2; adb exec-out screencap -p > out/look_black.png; tap 'Динамические цвета' look2; sleep 2; adb exec-out screencap -p > out/look_own.png
+adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/look3.xml; grep -q 'Мятный' out/look3.xml || fail "не открылся выбор своего цвета"
+adb shell input swipe 540 1700 540 500 500; sleep 2; adb exec-out screencap -p > out/look_down.png; adb shell input swipe 540 1700 540 300 400; sleep 2; adb exec-out screencap -p > out/look_end.png
+tap 'Вернуть как было' look4; sleep 2; adb shell input swipe 540 600 540 2000 200; sleep 2; adb exec-out screencap -p > out/look_reset.png
+tap 'Иконка приложения' look5; sleep 3; adb exec-out screencap -p > out/icons.png
 tap Смерч icons; sleep 3; [ "$(entry)" = "$P/.IconTornado" ] || fail "иконка не сменилась: $(entry)"
 tap Cyberpunk icons2; sleep 4; adb exec-out screencap -p > out/icons2.png
 [ "$(entry)" = "$P/.IconTornadoCyberpunk" ] || fail "стиль иконки не сменился: $(entry)"
@@ -170,7 +188,7 @@ tap Cyberpunk icons2; sleep 4; adb exec-out screencap -p > out/icons2.png
 adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'Стиль' || fail "приложение закрылось при смене иконки"
 adb shell input swipe 540 1500 540 500 500; sleep 3; adb exec-out screencap -p > out/icons3.png
 adb shell input keyevent HOME; sleep 2; adb shell input swipe 540 1900 540 500 300; sleep 3; adb exec-out screencap -p > out/launcher.png; adb shell input keyevent HOME; sleep 1
-adb shell am start -W -n $P/.IconTornadoCyberpunk | grep -q 'Status: ok' || fail "новая иконка не открывает приложение"; sleep 2; adb shell input keyevent BACK; sleep 2; desc Музыка
+adb shell am start -W -n $P/.IconTornadoCyberpunk | grep -q 'Status: ok' || fail "новая иконка не открывает приложение"; sleep 2; adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 2; desc Музыка
 
 # «Добавить аккаунт» и назад: снова настройки, а не главная
 desc Настройки; adb shell input swipe 540 700 540 1800 200; sleep 2; adb exec-out screencap -p > out/add0.png; tap 'Добавить аккаунт' add; sleep 5; seen0() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q "$1"; }

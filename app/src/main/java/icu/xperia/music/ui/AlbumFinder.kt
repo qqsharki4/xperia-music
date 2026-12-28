@@ -82,7 +82,7 @@ internal fun AlbumFinder(unknown: Int, albums: Int, scan: Shelf.Scan?, error: St
     val c = MaterialTheme.colorScheme
     val bounce = spring<androidx.compose.ui.unit.IntSize>(0.75f, Spring.StiffnessMediumLow)
     AnimatedVisibility(phase != Phase.HIDDEN, enter = fadeIn() + expandVertically(bounce), exit = fadeOut() + shrinkVertically(bounce)) {
-        Box(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.secondaryContainer)) {
+        Box(Modifier.padding(16.dp).fillMaxWidth().clip(card(28)).background(c.secondaryContainer)) {
             AnimatedContent(
                 shown, label = "finder",
                 transitionSpec = {
@@ -149,7 +149,7 @@ private fun Searching(scan: Shelf.Scan, albums: Int) {
             Text(" из ${scan.total}", style = t.titleMedium, color = c.onSecondaryContainer.copy(alpha = 0.7f))
         }
         Row(
-            Modifier.bouncy(RoundedCornerShape(20.dp)) { Shelf.stopScan() }.background(c.onSecondaryContainer.copy(alpha = 0.1f)).padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.bouncy(card(20)) { Shelf.stopScan() }.background(c.onSecondaryContainer.copy(alpha = 0.1f)).padding(horizontal = 14.dp, vertical = 10.dp),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
             Icon(Icons.Rounded.Close, null, Modifier.size(18.dp), c.onSecondaryContainer)
@@ -173,7 +173,7 @@ private fun Stack(tracks: List<Track>) = Box(Modifier.width(92.dp).height(56.dp)
             val pop = remember { Animatable(0f) }
             LaunchedEffect(Unit) { pop.animateTo(1f, spring(0.5f, 320f, FINE)) }
             val place by glide(i.toFloat(), spring(0.7f, 300f), "place")
-            Cover(t, RoundedCornerShape(12.dp), Modifier.zIndex(-i.toFloat()).align(Alignment.CenterEnd).size(46.dp).graphicsLayer {
+            Cover(t, card(12), Modifier.zIndex(-i.toFloat()).align(Alignment.CenterEnd).size(46.dp).graphicsLayer {
                 translationX = -21.dp.toPx() * place
                 rotationZ = -7f * place + 40f * (1 - pop.value)
                 val s = (1 - 0.1f * place) * pop.value.coerceAtLeast(0f)

@@ -15,7 +15,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -111,11 +110,11 @@ internal fun <T> fading(): FiniteAnimationSpec<T> = spring(1f, 1600f)
 // ---------- Цвета ----------
 
 /** Краски плеера из цвета обложки. */
-internal class Tones(seed: Seed, val dark: Boolean) {
+internal class Tones(seed: Seed, val dark: Boolean, black: Boolean) {
     private fun t(night: Int, day: Int, chroma: Float) = tone(if (dark) night else day, minOf(chroma, seedChroma), hue)
     private val hue = seed.hue
     private val seedChroma = seed.chroma
-    val background = t(10, 98, 0.016f)
+    val background = if (black) Color.Black else t(10, 98, 0.016f)
     val container = t(17, 93, 0.022f)
     val text = t(93, 10, 0.012f)
     val second = t(70, 44, 0.028f)
@@ -151,9 +150,10 @@ internal class PlayerColors(start: Tones) {
 
 @Composable
 internal fun rememberPlayerColors(): PlayerColors {
-    val seed by coverSeed.collectAsState()
-    val dark = isSystemInDarkTheme()
-    val target = remember(seed, dark) { Tones(seed, dark) }
+    val seed = rememberSeed(player = true)
+    val dark = isDark()
+    val black = Look.theme == 3
+    val target = remember(seed, dark, black) { Tones(seed, dark, black) }
     val colors = remember { PlayerColors(target) }
     LaunchedEffect(target) {
         if (target === colors.to) return@LaunchedEffect
@@ -259,9 +259,9 @@ internal fun rememberClock(state: PlayerState): PlayClock {
 
 // ---------- Фон ----------
 
-/** Четыре пятна света цветов обложки плавают по кругу и вздрагивают от баса. */
+/** Четыре пятна света цветов обложки. Живые плавают по кругу и вздрагивают от баса. */
 @Composable
-internal fun Glow(c: PlayerColors, clock: PlayClock, dim: () -> Float) {
+internal fun Glow(c: PlayerColors, clock: PlayClock, live: Boolean, dim: () -> Float) {
     val presence = remember { Animatable(0f) }
     LaunchedEffect(Unit) { presence.animateTo(1f, tween(500)) }
     val lights = remember { arrayOfNulls<Pair<Color, android.graphics.Paint>>(4) }
@@ -281,7 +281,10 @@ internal fun Glow(c: PlayerColors, clock: PlayClock, dim: () -> Float) {
             }
         }
     }) {
-        clock.slow.intValue
+        if (live) clock.slow.intValue
+        val beat = if (live) clock.beat else 0f
+        val bass = if (live) clock.bass else 0f
+        val turn = if (live) clock.turn else 0.6f
         val w = size.width; val h = size.height
         val dark = c.to.dark
         val strength = presence.value * (1 - 0.55f * dim())
@@ -289,9 +292,9 @@ internal fun Glow(c: PlayerColors, clock: PlayClock, dim: () -> Float) {
         drawRect(back) // непрозрачный слой: бледные цвета не округляются
         val canvas = drawContext.canvas.nativeCanvas
         for (i in 0..3) {
-            val a = clock.turn * GLOW_SPIN[i] + i * PI.toFloat() / 2
-            val r = w * GLOW_SIZE[i] * (1 + 0.05f * clock.beat + 0.1f * clock.bass)
-            val alpha = ((if (dark) 0.32f else 0.22f) - 0.025f * i + 0.10f * clock.beat + 0.08f * clock.bass) * strength
+            val a = turn * GLOW_SPIN[i] + i * PI.toFloat() / 2
+            val r = w * GLOW_SIZE[i] * (1 + 0.05f * beat + 0.1f * bass)
+            val alpha = ((if (dark) 0.32f else 0.22f) - 0.025f * i + 0.10f * beat + 0.08f * bass) * strength
             val paint = light(i, c.mix { it.glow[i] })
             paint.alpha = (alpha * 255).roundToInt().coerceIn(0, 240)
             val saved = canvas.save()

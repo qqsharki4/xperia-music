@@ -241,6 +241,7 @@ private fun Home() {
                             "history" -> HistoryScreen(close)
                             "transfer" -> TransferScreen(close)
                             "icon" -> IconScreen(close)
+                            "look" -> AppearanceScreen(open, close)
                         }
                     }
                 }

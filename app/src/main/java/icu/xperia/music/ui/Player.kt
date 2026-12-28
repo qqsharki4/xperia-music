@@ -1,5 +1,7 @@
 package icu.xperia.music.ui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.rounded.Person
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
@@ -94,7 +96,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
@@ -193,11 +194,11 @@ fun MiniPlayer(state: PlayerState, onOpen: () -> Unit) {
     val done by animateFloatAsState(fraction(progress(state)), tween(300, easing = LinearEasing), label = "mini")
     val fill = c.primary.copy(alpha = 0.22f)
     Row(
-        Modifier.fillMaxWidth().bouncy(RoundedCornerShape(24.dp), onClick = onOpen).background(c.primaryContainer)
+        Modifier.fillMaxWidth().bouncy(card(24), onClick = onOpen).background(c.primaryContainer)
             .drawBehind { drawRect(fill, size = Size(size.width * done, size.height)) }.padding(8.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Cover(track, RoundedCornerShape(16.dp), Modifier.size(48.dp), state.artwork)
+        Cover(track, card(16), Modifier.size(48.dp), state.artwork)
         Column(Modifier.weight(1f)) {
             Text(track.title, Modifier.basicMarquee(), maxLines = 1, color = c.onPrimaryContainer, style = MaterialTheme.typography.titleMedium)
             Text(state.error ?: track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = c.onPrimaryContainer.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
@@ -377,7 +378,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
     var sources by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) } // поле поиска активно
     var rate by remember { mutableFloatStateOf(0f) } // идёт перемотка удержанием
-    val glow by Prefs.glow.collectAsState()
+    val backdrop = Back.entries.getOrElse(Look.back) { Back.Live }
     val pull = PlayerSheet.pull
     val shade = remember { Shade(scope, pull) }
     val lists by Shelf.playlists.collectAsState()
@@ -396,7 +397,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
     BoxWithConstraints(
         Modifier.fillMaxSize().then(remember { shade.gesture() }).offset { IntOffset(0, pull.value.roundToInt()) }
             .graphicsLayer { clip = pull.value > 0f; shape = RoundedCornerShape(28.dp * (pull.value / 28.dp.toPx()).coerceIn(0f, 1f)) }
-            .drawBehind { if (!glow) drawRect(c.background) }.pointerInput(Unit) { detectTapGestures {} }, // нажатия не проходят вниз
+            .pointerInput(Unit) { detectTapGestures {} }, // нажатия не проходят вниз
     ) {
         val g = remember(constraints, density, top, bottom, keyboard) { Places(density, constraints.maxWidth, constraints.maxHeight, top, bottom, keyboard) }
         fun x(px: Float) = with(density) { px.toDp() }
@@ -415,7 +416,7 @@ private fun Sheet(state: PlayerState, onClose: () -> Unit) {
             }
         }
 
-        if (glow) Glow(c, clock) { m.value.coerceIn(0f, 1f) }
+        Backdrop(backdrop, c, clock, track, state.artwork) { m.value.coerceIn(0f, 1f) }
 
         // Обложки. Тянуть вбок: другой трек
         val page = g.cover + 24 * density.density
@@ -597,7 +598,7 @@ private fun Covers(reel: Reel, track: Track, around: Pair<Track?, Track?>, state
         if (g.typing) return@Canvas
         val side = lerp(g.cover, g.small, t)
         val x = lerp(g.coverLeft, g.left, t); val y = lerp(g.coverTop, g.title, t)
-        val radius = lerp(28.dp.toPx(), 14.dp.toPx(), t)
+        val radius = lerp(rounded(28).toPx(), rounded(14).toPx(), t)
 
         fun one(item: Track, dx: Float, scale: Float, alpha: Float) {
             if (alpha <= 0.004f || x + dx > size.width || x + dx + side < 0) return
@@ -778,19 +779,13 @@ private fun QueueRow(state: PlayerState, i: Int, t: Track, c: PlayerColors, term
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PlayerSettings(onClose: () -> Unit) = ModalBottomSheet(onClose) {
-    val glow by Prefs.glow.collectAsState()
     val fill by Prefs.fill.collectAsState()
     val t = MaterialTheme.typography
     val c = MaterialTheme.colorScheme
     Column(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp)) {
         Text("Настройки плеера", style = t.titleLarge)
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { Prefs.setGlow(!glow) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Живой фон", style = t.titleMedium)
-                Text("Цвета обложки двигаются в такт музыке", style = t.bodyMedium, color = c.onSurfaceVariant)
-            }
-            Switch(glow, { Prefs.setGlow(it) })
-        }
+        Text("Фон", style = t.titleMedium)
+        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { Back.entries.forEach { kind -> Pill(kind.label, Look.back == kind.ordinal) { Look.back = kind.ordinal } } }
         Text("Закрашивание текста", style = t.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Строкой", "По словам", "Сверху вниз").forEachIndexed { i, name -> Pill(name, fill == i) { Prefs.setFill(i) } } }
     }

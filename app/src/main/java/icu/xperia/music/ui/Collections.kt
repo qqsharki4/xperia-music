@@ -180,7 +180,7 @@ fun AlbumScreen(key: String, onBack: () -> Unit) {
     val album = remember(library, tags, key) { Shelf.albums(library, tags).find { it.key == key } }
     if (album == null) { Message("Альбома больше нет", "Его треки удалены из чатов") { TextButton(onBack) { Text("Назад") } }; return }
     CollectionScreen("album/$key", album.title, "${album.artist}\n${summary(album.tracks)}", album.tracks, onBack,
-        { Cover(album.tracks.first(), RoundedCornerShape(32.dp), it, size = CARD) },
+        { Cover(album.tracks.first(), card(32), it, size = CARD) },
         actions = { val addTo = LocalAddTo.current; Round(Icons.AutoMirrored.Rounded.PlaylistAdd, "В плейлист", false) { addTo(album.tracks) } },
         onSubtitle = { open("artist/${Library.artists.value.main(album.artist)}") })
 }
@@ -213,8 +213,8 @@ fun ArtistScreen(name: String, onBack: () -> Unit) {
 @Composable
 fun AlbumPair(pair: List<icu.xperia.music.data.Album>, open: (String) -> Unit, live: Boolean = false) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
     pair.forEach { a ->
-        Column(Modifier.weight(1f).popIn(a.key, live).bouncy(RoundedCornerShape(26.dp)) { open("album/${a.key}") }) {
-            Cover(a.tracks.first(), RoundedCornerShape(26.dp), Modifier.fillMaxWidth().aspectRatio(1f), size = CARD)
+        Column(Modifier.weight(1f).popIn(a.key, live).bouncy(card(26)) { open("album/${a.key}") }) {
+            Cover(a.tracks.first(), card(26), Modifier.fillMaxWidth().aspectRatio(1f), size = CARD)
             Text(a.title, Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${a.artist} · ${plural(a.tracks.size, "трек", "трека", "треков")}", Modifier.padding(horizontal = 6.dp).padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -232,7 +232,7 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
     var removing by remember { mutableStateOf<Track?>(null) }
     val favorites = id == Shelf.FAVORITES
     fun swap(i: Int, j: Int) = Shelf.edit(id) { old -> old.toMutableList().apply { if (i in indices && j in indices) add(j, removeAt(i)) } }
-    CollectionScreen("playlist/$id", list.name, summary(list.tracks), list.tracks, onBack, { Mosaic(list.tracks, RoundedCornerShape(32.dp), it, favorites) },
+    CollectionScreen("playlist/$id", list.name, summary(list.tracks), list.tracks, onBack, { Mosaic(list.tracks, card(32), it, favorites) },
         actions = {
             if (!favorites) {
                 Round(Icons.Rounded.Delete, "Удалить плейлист", false) { dialog = "delete" }
@@ -286,7 +286,7 @@ fun FillScreen(id: Long, onBack: () -> Unit) {
                 val on = t.uniqueId in inside
                 GroupRow(i, shown.size, t.title, t.artist, selected = on, onClick = {
                     if (on) Shelf.edit(id) { old -> old.filterNot { it.uniqueId == t.uniqueId } } else Shelf.add(id, listOf(t))
-                }, leading = { Cover(t, RoundedCornerShape(16.dp), Modifier.size(48.dp)) },
+                }, leading = { Cover(t, card(16), Modifier.size(48.dp)) },
                     trailing = { if (on) Icon(Icons.Rounded.Check, "В плейлисте", Modifier.padding(end = 16.dp), c.onPrimaryContainer) })
             }
         }
@@ -314,7 +314,7 @@ fun AddToSheet(tracks: List<Track>, onClose: () -> Unit) {
     ModalBottomSheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text("Добавить в плейлист", Modifier.padding(start = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
-            GroupRow(0, lists.size + 1, "Новый плейлист", "", onClick = { naming = true }, leading = { Badge(Icons.Rounded.Add, RoundedCornerShape(16.dp), size = 52.dp) })
+            GroupRow(0, lists.size + 1, "Новый плейлист", "", onClick = { naming = true }, leading = { Badge(Icons.Rounded.Add, card(16), size = 52.dp) })
             lists.forEachIndexed { i, p ->
                 val has = tracks.all { t -> p.tracks.any { it.uniqueId == t.uniqueId } }
                 PlaylistRow(p, i + 1, lists.size + 1, if (has) "Уже там" else summary(p.tracks)) {
@@ -329,4 +329,4 @@ fun AddToSheet(tracks: List<Track>, onClose: () -> Unit) {
 
 @Composable
 fun PlaylistRow(p: Playlist, index: Int, count: Int, subtitle: String = summary(p.tracks), size: Dp = 52.dp, onClick: () -> Unit) =
-    GroupRow(index, count, p.name, subtitle, onClick = onClick, leading = { Mosaic(p.tracks, RoundedCornerShape(16.dp), Modifier.size(size), p.id == Shelf.FAVORITES) })
+    GroupRow(index, count, p.name, subtitle, onClick = onClick, leading = { Mosaic(p.tracks, card(16), Modifier.size(size), p.id == Shelf.FAVORITES) })
