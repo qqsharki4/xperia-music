@@ -240,6 +240,7 @@ private fun Home() {
                             "fill" -> FillScreen(value.toLong(), close)
                             "history" -> HistoryScreen(close)
                             "transfer" -> TransferScreen(close)
+                            "icon" -> IconScreen(close)
                         }
                     }
                 }

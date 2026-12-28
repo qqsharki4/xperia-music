@@ -1,18 +1,6 @@
 package icu.xperia.music.ui
 
 import icu.xperia.music.AppIcon
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.Image
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +56,7 @@ fun SettingsScreen(open: (String) -> Unit) {
     val td = LocalTd.current
     val account by Accounts.active.collectAsState()
     val accounts by Accounts.list.collectAsState()
+    val icon by AppIcon.current.collectAsState()
     val bot by Prefs.botName.collectAsState()
     val toast = LocalToast.current
     val scope = rememberCoroutineScope()
@@ -101,8 +90,8 @@ fun SettingsScreen(open: (String) -> Unit) {
         Row(1, 4, "Бот для поиска", "@$bot", Icons.Rounded.SmartToy) { dialog = "bot" }
         Row(2, 4, "Плагины", "Скробблеры и всё, что напишут на Python", Icons.Rounded.Extension) { open("plugins") }
         Row(3, 4, "Перенос статистики", "Max Music Stats и другой телефон", Icons.Rounded.SyncAlt) { open("transfer") }
-        Heading("Иконка приложения")
-        IconPicker()
+        Heading("Вид")
+        GroupRow(0, 1, "Иконка приложения", icon.label, onClick = { open("icon") }, leading = { IconPicture(icon, 44.dp) })
         Heading("Связь и память")
         Row(0, 3, "Прокси", "Только для «${account.label}»", Icons.Rounded.VpnKey) { open("proxy") }
         Row(1, 3, "Очистить скачанное", cache, Icons.Rounded.CleaningServices) { dialog = "cache" }
@@ -141,34 +130,6 @@ fun SettingsScreen(open: (String) -> Unit) {
 @Composable
 private fun Row(index: Int, count: Int, title: String, text: String, icon: ImageVector, onClick: () -> Unit) =
     GroupRow(index, count, title, text, onClick = onClick, leading = { Badge(icon) })
-
-/** Все иконки в ряд, выбранная подсвечена. */
-@Composable
-private fun IconPicker() {
-    val c = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    val toast = LocalToast.current
-    var chosen by remember { mutableStateOf(AppIcon.current(context)) }
-    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-        AppIcon.entries.forEach { icon ->
-            val on = icon == chosen
-            val corner by animateDpAsState(if (on) 36.dp else 24.dp, label = "corner")
-            val back by animateColorAsState(if (on) c.primaryContainer else c.surfaceContainer, label = "back")
-            Column(
-                Modifier.weight(1f).semantics { selected = on }.bouncy(RoundedCornerShape(corner)) {
-                    if (!on) { AppIcon.choose(context, icon); chosen = icon; toast("Иконка сменится через пару секунд") }
-                }.background(back).padding(16.dp),
-                Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally,
-            ) {
-                // Рисунок больше видимой части, как у всех иконок Android
-                Box(Modifier.size(84.dp).clip(RoundedCornerShape(24.dp)).background(colorResource(icon.back)), Alignment.Center) {
-                    Image(painterResource(icon.picture), null, Modifier.requiredSize(126.dp))
-                }
-                Text(icon.label, color = if (on) c.onPrimaryContainer else c.onSurface, style = MaterialTheme.typography.titleMedium)
-            }
-        }
-    }
-}
 
 @Composable
 fun Confirm(title: String, text: String, action: String, onClose: () -> Unit, onYes: () -> Unit) = AlertDialog(

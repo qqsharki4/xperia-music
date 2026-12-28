@@ -67,7 +67,7 @@ fi
 if [ $PART != live ]; then
 for theme in yes no; do
   adb shell cmd uimode night $theme >/dev/null
-  for s in 0 1 2 3 player queue lyrics albums playlists artists "layer:album/плёнка|лето в осаке" layer:playlist/2 "layer:artist/Лето в Осаке" layer:fill/3 layer:history layer:transfer proxy plugins scan login:phone login:code login:password login:qr login:chats; do
+  for s in 0 1 2 3 player queue lyrics albums playlists artists "layer:album/плёнка|лето в осаке" layer:playlist/2 "layer:artist/Лето в Осаке" layer:fill/3 layer:history layer:transfer layer:icon proxy plugins scan login:phone login:code login:password login:qr login:chats; do
     [ $theme = no ] && case $s in 0|2|player|lyrics|login:phone) ;; *) continue;; esac
     adb shell am force-stop $P
     adb shell "echo '$s' > $D/files/demo_screen.txt; chown -R $U:$U $D/shared_prefs $D/files $D/databases; restorecon -RF $D"
@@ -155,11 +155,15 @@ for x in 25 60 1020 1055; do adb shell input tap $x $y; sleep 1; done; adb exec-
 # Выбор иконки: лаунчер получает другую, приложение при этом не закрывается
 entry() { adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $P | tail -1 | tr -d '\r'; }
 [ "$(entry)" = "$P/.IconFunnel" ] || fail "иконка по умолчанию не та: $(entry)"
-desc Настройки; adb shell input swipe 540 1500 540 900 600; sleep 2; adb exec-out screencap -p > out/icons.png
-tap Смерч icons; sleep 4; adb exec-out screencap -p > out/icons2.png
-[ "$(entry)" = "$P/.IconTornado" ] || fail "иконка не сменилась: $(entry)"
-adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'Иконка приложения' || fail "приложение закрылось при смене иконки"
-adb shell am start -W -n $P/.IconTornado | grep -q 'Status: ok' || fail "новая иконка не открывает приложение"; sleep 2; desc Музыка
+desc Настройки; adb shell input swipe 540 1500 540 900 600; sleep 2; tap 'Иконка приложения' settings; sleep 3; adb exec-out screencap -p > out/icons.png
+tap Смерч icons; sleep 3; [ "$(entry)" = "$P/.IconTornado" ] || fail "иконка не сменилась: $(entry)"
+tap Космос icons2; sleep 4; adb exec-out screencap -p > out/icons2.png
+[ "$(entry)" = "$P/.IconTornadoSpace" ] || fail "стиль иконки не сменился: $(entry)"
+[ "$(adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep -c "$P/")" = 1 ] || fail "у приложения не один значок"
+adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'Стиль' || fail "приложение закрылось при смене иконки"
+adb shell input swipe 540 1500 540 500 500; sleep 3; adb exec-out screencap -p > out/icons3.png
+adb shell input keyevent HOME; sleep 2; adb shell input swipe 540 1900 540 500 300; sleep 3; adb exec-out screencap -p > out/launcher.png; adb shell input keyevent HOME; sleep 1
+adb shell am start -W -n $P/.IconTornadoSpace | grep -q 'Status: ok' || fail "новая иконка не открывает приложение"; sleep 2; adb shell input keyevent BACK; sleep 2; desc Музыка
 
 # Закрыли приложение совсем: трек и место в нём остались
 info() { adb shell dumpsys media_session | grep -A40 "package=$P"; }

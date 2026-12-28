@@ -44,6 +44,224 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <!-- Стили, вписывает design/logo/icons.py -->
+        <activity-alias android:name=".IconFunnelOsu" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_osu" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelGoogle" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_google" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelGoogle26" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_google26" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelNasa" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_nasa" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelCyberpunk" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_cyberpunk" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelPsychosis" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_psychosis" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelSpace" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_space" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelHuman" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_human" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelSunset" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_sunset" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelAmethyst" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_amethyst" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelAurora" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_aurora" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelGlacier" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_glacier" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelInvincible" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_invincible" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelSponge" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_sponge" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelGuitar" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_guitar" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelCandy" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_candy" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelWinter" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_winter" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelAvatar" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_avatar" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoOsu" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_osu" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoGoogle" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_google" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoGoogle26" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_google26" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoNasa" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_nasa" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoCyberpunk" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_cyberpunk" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoPsychosis" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_psychosis" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoSpace" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_space" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoHuman" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_human" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoSunset" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_sunset" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoAmethyst" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_amethyst" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoAurora" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_aurora" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoGlacier" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_glacier" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoInvincible" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_invincible" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoSponge" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_sponge" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoGuitar" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_guitar" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoCandy" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_candy" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoWinter" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_winter" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoAvatar" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_avatar" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Конец стилей -->
         <service
             android:name=".player.PlaybackService"
             android:exported="true"
