@@ -137,6 +137,7 @@ import org.drinkless.tdlib.TdApi
 private enum class Stage { KEYS, WAIT, PHONE, CODE, PASSWORD, QR, EMAIL, EMAIL_CODE, NOBODY, UNKNOWN }
 
 /** Вход в аккаунт. Расположение как в Telegram: всё по центру, круглая кнопка справа внизу, цифры на своей клавиатуре. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LoginScreen(state: TdApi.AuthorizationState) {
     val td = LocalTd.current
