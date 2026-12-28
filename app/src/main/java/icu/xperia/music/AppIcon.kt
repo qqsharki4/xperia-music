@@ -18,8 +18,10 @@ enum class IconShape(val label: String, @DrawableRes val plain: Int, @DrawableRe
 enum class IconStyle(val label: String, private val back: Int, private val funnel: Int, private val tornado: Int) {
     Plain("Обычная", 0, 0, 0),
     Osu("osu!", R.drawable.ic_back_osu, R.drawable.ic_funnel_osu, R.drawable.ic_tornado_osu),
-    Google("Google", R.drawable.ic_back_google, R.drawable.ic_funnel_google, R.drawable.ic_tornado_google),
-    Google26("Google 26", R.drawable.ic_back_google26, R.drawable.ic_funnel_google26, R.drawable.ic_tornado_google26),
+    Googleblue("Google", R.drawable.ic_back_googleblue, R.drawable.ic_funnel_googleblue, R.drawable.ic_tornado_googleblue),
+    Googleblue26("Google 26", R.drawable.ic_back_googleblue26, R.drawable.ic_funnel_googleblue26, R.drawable.ic_tornado_googleblue26),
+    Google("Цветной", R.drawable.ic_back_google, R.drawable.ic_funnel_google, R.drawable.ic_tornado_google),
+    Google26("Перелив", R.drawable.ic_back_google26, R.drawable.ic_funnel_google26, R.drawable.ic_tornado_google26),
     Nasa("NASA", R.drawable.ic_back_nasa, R.drawable.ic_funnel_nasa, R.drawable.ic_tornado_nasa),
     Cyberpunk("Cyberpunk", R.drawable.ic_back_cyberpunk, R.drawable.ic_funnel_cyberpunk, R.drawable.ic_tornado_cyberpunk),
     Psychosis("Psychosis", R.drawable.ic_back_psychosis, R.drawable.ic_funnel_psychosis, R.drawable.ic_tornado_psychosis),

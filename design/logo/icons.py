@@ -72,6 +72,17 @@ def google():
 def google26():
     return rect('#FFFFFF'), lambda s: s.filled(rect('#4285F4') + f'<g filter="url(#soft)">{quad()}</g>')
 
+def googleblue():
+    """Три синих тона, разрезанных дугами."""
+    art = rect('#0B57D0') + P('M0 0H74C68 34 46 58 0 66Z', fill='#5B8DFF') + C(56, 98, 35, fill='#AFC6FF')
+    def fg(s):
+        return s.filled(art) + (f'<g transform="{s.t}">{P(s.paths[1], fill="#0B57D0")}</g>' if s.name == 'funnel' else '')
+    return rect('#FFFFFF'), fg
+def googleblue26():
+    """Синий, который светлеет до сиреневого в углу."""
+    g = '<defs><radialGradient id="f" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(78 28) rotate(135) scale(56 38)"><stop offset=".25" stop-color="#A9A6FF"/><stop offset="1" stop-color="#0A85FF"/></radialGradient></defs>'
+    return rect('#FFFFFF'), lambda s: g + s.flat('url(#f)')
+
 def nasa():
     b = rect('#103C94') + ''.join(C(x, y, .25 + .55 * u ** 3, fill='#FFF', opacity=f'{.5+.5*v:.2f}') for x, y, u, v in scatter(3, 110, 0, 108))
     b += ''.join(P(star(x, y, 2 + 1.4 * u, .12), fill='#FFF') for x, y, u, v in scatter(21, 7, 20, 88))
@@ -219,7 +230,7 @@ def avatar():
         return f'{s.fat("#6B1409")}' + s.filled(rect('#EBC08A') + swirl)
     return b, fg
 
-STYLES = dict(osu=osu, google=google, google26=google26, nasa=nasa, cyberpunk=cyberpunk, psychosis=psychosis, space=space, human=human, sunset=sunset,
+STYLES = dict(osu=osu, googleblue=googleblue, googleblue26=googleblue26, google=google, google26=google26, nasa=nasa, cyberpunk=cyberpunk, psychosis=psychosis, space=space, human=human, sunset=sunset,
               amethyst=amethyst, aurora=aurora, glacier=glacier, invincible=invincible, sponge=sponge, guitar=guitar, candy=candy, winter=winter, avatar=avatar)
 
 def render(chrome, svg, out):
@@ -252,7 +263,7 @@ def wire():
 if __name__ == '__main__':
     if sys.argv[1] == 'wire': wire(); sys.exit()
     chrome = sys.argv[1]; out = RES / 'drawable-nodpi'; out.mkdir(exist_ok=True)
-    only = sys.argv[3].split(',') if len(sys.argv) > 3 else STYLES
+    only = [k for k in sys.argv[3].split(',') if k] if len(sys.argv) > 3 else STYLES
     jobs = []
     for k in only:
         back, front = STYLES[k]()
@@ -261,9 +272,9 @@ if __name__ == '__main__':
             s = Shape(n); jobs.append((f'<defs>{FILTERS}{s.clip}</defs>{front(s)}', out / f'ic_{n}_{k}.webp'))
     with ThreadPoolExecutor(3) as pool: list(pool.map(lambda j: render(chrome, *j), jobs))
     if len(sys.argv) > 2:
-        W = Image.new('RGB', (9 * 230 + 10, 4 * 230 + 10), 'white')
+        W = Image.new('RGB', (10 * 230 + 10, 4 * 230 + 10), 'white')
         for i, k in enumerate(STYLES):
             for j, n in enumerate(SHAPES):
                 im = Image.open(out / f'ic_back_{k}.webp').convert('RGBA'); im.alpha_composite(Image.open(out / f'ic_{n}_{k}.webp').convert('RGBA'))
-                W.paste(im.crop((72, 72, 360, 360)).resize((220, 220)).convert('RGB'), (10 + i % 9 * 230, 10 + (i // 9 * 2 + j) * 230))
+                W.paste(im.crop((72, 72, 360, 360)).resize((220, 220)).convert('RGB'), (10 + i % 10 * 230, 10 + (i // 10 * 2 + j) * 230))
         W.save(sys.argv[2])

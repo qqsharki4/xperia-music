@@ -51,6 +51,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <activity-alias android:name=".IconFunnelGoogleblue" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_googleblue" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFunnelGoogleblue26" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_googleblue26" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <activity-alias android:name=".IconFunnelGoogle" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_funnel_google" android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -154,6 +166,18 @@
             </intent-filter>
         </activity-alias>
         <activity-alias android:name=".IconTornadoOsu" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_osu" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoGoogleblue" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_googleblue" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconTornadoGoogleblue26" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_tornado_googleblue26" android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
