@@ -34,10 +34,10 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Wallpaper
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,7 +65,6 @@ import kotlin.math.roundToInt
 private val HUES = listOf("Красный" to 25, "Оранжевый" to 55, "Жёлтый" to 95, "Зелёный" to 145, "Мятный" to 175, "Голубой" to 225, "Синий" to 262, "Фиолетовый" to 295, "Розовый" to 350, "Серый" to -1)
 
 /** Настройки оформления. Сам экран и есть пример: он меняется вместе с ними. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppearanceScreen(open: (String) -> Unit, onBack: () -> Unit) {
     val c = MaterialTheme.colorScheme
@@ -90,10 +89,13 @@ fun AppearanceScreen(open: (String) -> Unit, onBack: () -> Unit) {
                 }
                 val rainbow = remember { Brush.horizontalGradient(List(25) { tone(62, 0.15f, Math.toRadians(it * 15.0).toFloat()) }) }
                 Text("Свой оттенок", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.titleSmall)
-                Slider(
-                    Look.hue.coerceAtLeast(0).toFloat(), { Look.hue = it.roundToInt() }, Modifier.semantics { contentDescription = "Свой оттенок" }, valueRange = 0f..359f,
-                    track = { Box(Modifier.fillMaxWidth().height(16.dp).clip(CircleShape).background(rainbow)) },
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().height(16.dp).clip(CircleShape).background(rainbow))
+                    Slider(
+                        Look.hue.coerceAtLeast(0).toFloat(), { Look.hue = it.roundToInt() }, Modifier.semantics { contentDescription = "Свой оттенок" }, valueRange = 0f..359f,
+                        colors = SliderDefaults.colors(thumbColor = c.onSurface, activeTrackColor = Color.Transparent, inactiveTrackColor = Color.Transparent),
+                    )
+                }
             }
         }
 
