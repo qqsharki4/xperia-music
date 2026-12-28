@@ -157,13 +157,13 @@ entry() { adb shell cmd package resolve-activity --brief -a android.intent.actio
 [ "$(entry)" = "$P/.IconFunnel" ] || fail "иконка по умолчанию не та: $(entry)"
 desc Настройки; adb shell input swipe 540 1500 540 900 600; sleep 2; tap 'Иконка приложения' settings; sleep 3; adb exec-out screencap -p > out/icons.png
 tap Смерч icons; sleep 3; [ "$(entry)" = "$P/.IconTornado" ] || fail "иконка не сменилась: $(entry)"
-tap Космос icons2; sleep 4; adb exec-out screencap -p > out/icons2.png
-[ "$(entry)" = "$P/.IconTornadoSpace" ] || fail "стиль иконки не сменился: $(entry)"
+tap Cyberpunk icons2; sleep 4; adb exec-out screencap -p > out/icons2.png
+[ "$(entry)" = "$P/.IconTornadoCyberpunk" ] || fail "стиль иконки не сменился: $(entry)"
 [ "$(adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep -c "$P/")" = 1 ] || fail "у приложения не один значок"
 adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'Стиль' || fail "приложение закрылось при смене иконки"
 adb shell input swipe 540 1500 540 500 500; sleep 3; adb exec-out screencap -p > out/icons3.png
 adb shell input keyevent HOME; sleep 2; adb shell input swipe 540 1900 540 500 300; sleep 3; adb exec-out screencap -p > out/launcher.png; adb shell input keyevent HOME; sleep 1
-adb shell am start -W -n $P/.IconTornadoSpace | grep -q 'Status: ok' || fail "новая иконка не открывает приложение"; sleep 2; adb shell input keyevent BACK; sleep 2; desc Музыка
+adb shell am start -W -n $P/.IconTornadoCyberpunk | grep -q 'Status: ok' || fail "новая иконка не открывает приложение"; sleep 2; adb shell input keyevent BACK; sleep 2; desc Музыка
 
 # Закрыли приложение совсем: трек и место в нём остались
 info() { adb shell dumpsys media_session | grep -A40 "package=$P"; }

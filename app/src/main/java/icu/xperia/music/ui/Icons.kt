@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -57,7 +58,7 @@ fun IconScreen(onBack: () -> Unit) {
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                Header("Иконка приложения", onBack)
+                Box(Modifier.offset(x = (-16).dp)) { Header("Иконка приложения", onBack) } // у заголовка уже есть свой отступ
                 Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
                     IconShape.entries.forEach { shape ->
                         IconTile(AppIcon(shape, now.style), shape.label, shape == now.shape, 88.dp, MaterialTheme.typography.titleMedium, Modifier.weight(1f)) { choose(AppIcon(shape, now.style)) }
