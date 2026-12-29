@@ -215,7 +215,9 @@ seen0 'Новый аккаунт' && fail "отменённый аккаунт �
 
 # Закрыли приложение совсем: трек и место в нём остались
 info() { adb shell dumpsys media_session | grep -A40 "package=$P"; }
-sleep 5; adb shell input keyevent KEYCODE_MEDIA_PAUSE; sleep 2
+# Демо-трек идёт 90 секунд. Под самый конец он успел бы смениться сам, поэтому тогда начинаем его заново
+[ "$(info | grep -m1 -oP ' position=\K[0-9]+' | head -1)" -gt 60000 ] && adb shell input keyevent KEYCODE_MEDIA_PREVIOUS
+sleep 6; adb shell input keyevent KEYCODE_MEDIA_PAUSE; sleep 2
 was=$(info | grep -m1 -oP 'description=\K[^,]+'); ms=$(info | grep -m1 -oP ' position=\K[0-9]+' | head -1); echo "остановились: $was, $ms мс"
 [ "${ms:-0}" -gt 4000 ] || fail "слишком рано остановились: ${ms:-нет}"
 adb shell am force-stop $P
