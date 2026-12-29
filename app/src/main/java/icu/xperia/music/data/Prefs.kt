@@ -23,6 +23,11 @@ object Prefs {
         get() = p.getString("accounts", "[]")!!
         set(value) = p.edit(commit = true) { putString("accounts", value) }
 
+    /** Аккаунт, в который сейчас входят. -1: никакой. */
+    var addingAccount: Int
+        get() = p.getInt("adding", -1)
+        set(value) = p.edit { putInt("adding", value) }
+
     var activeAccount: Int
         get() = p.getInt("active", 0)
         set(value) = p.edit { putInt("active", value) }

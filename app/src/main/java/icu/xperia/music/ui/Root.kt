@@ -12,12 +12,15 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -56,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -110,25 +114,61 @@ fun Root() {
     if (PluginHost.safe) SafeMode()
     CoverPalette()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        val account by Accounts.active.collectAsState()
-        key(account.id) {
-            val td = remember { Accounts.client(account.id) }
+        val active by Accounts.active.collectAsState()
+        // Смена аккаунта и шаги первого запуска перетекают друг в друга, а не перескакивают
+        AnimatedContent(active.id, transitionSpec = { flow() }, label = "account") { id ->
+            val td = remember { Accounts.client(id) }
             CompositionLocalProvider(LocalTd provides td) {
                 val auth by td.auth.collectAsState()
+                var last by remember { mutableStateOf<TdApi.AuthorizationState?>(null) } // состояние входа, пока его экран исчезает
                 val state = auth
-                when {
-                    Demo.screen == "login:chats" -> ChatPicker(first = true) {}
-                    Demo.login != null -> LoginScreen(Demo.login!!)
-                    Demo.on && account.id == 0 -> Home()
-                    state is TdApi.AuthorizationStateReady -> {
-                        var picking by remember { mutableStateOf(account.chats.isEmpty()) }
-                        if (picking) ChatPicker(first = true) { picking = false } else Home()
+                if (state != null && !state.away && state !is TdApi.AuthorizationStateReady) SideEffect { last = state }
+                var picking by remember { mutableStateOf(Accounts.get(id)?.chats.isNullOrEmpty()) }
+                val step = when {
+                    Demo.screen == "login:chats" -> Step.Chats
+                    Demo.login != null -> Step.Login
+                    Demo.on && id == 0 -> Step.Home
+                    state is TdApi.AuthorizationStateReady -> if (picking) Step.Chats else Step.Home
+                    state == null || state.away -> Step.Wait
+                    else -> Step.Login
+                }
+                AnimatedContent(step, transitionSpec = { flow() }, label = "step") { s ->
+                    when (s) {
+                        Step.Wait -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
+                        Step.Login -> (Demo.login ?: state?.takeIf { !it.away && it !is TdApi.AuthorizationStateReady } ?: last)?.let { LoginScreen(it) }
+                        Step.Chats -> ChatPicker(first = true) { picking = false }
+                        Step.Home -> Home()
                     }
-                    state == null || state is TdApi.AuthorizationStateClosing || state is TdApi.AuthorizationStateClosed ||
-                        state is TdApi.AuthorizationStateLoggingOut -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
-                    else -> LoginScreen(state)
                 }
             }
+        }
+    }
+}
+
+private enum class Step { Wait, Login, Chats, Home }
+
+/** Соединение закрывается или перезапускается: показывать пока нечего. */
+private val TdApi.AuthorizationState.away get() = this is TdApi.AuthorizationStateClosing || this is TdApi.AuthorizationStateClosed || this is TdApi.AuthorizationStateLoggingOut
+
+private fun flow() = (fadeIn(tween(260, 60)) + slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it / 10 }) togetherWith fadeOut(tween(160))
+
+/** Вход в новый аккаунт поверх прежнего: открывается и уводится жестом, как остальные экраны. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AddAccount(id: Int, onClosed: () -> Unit) {
+    val td = remember { Accounts.client(id) }
+    val auth by td.auth.collectAsState()
+    val state = auth
+    var last by remember { mutableStateOf<TdApi.AuthorizationState?>(null) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(state) { if (state is TdApi.AuthorizationStateReady) Accounts.added(id) }
+    Layer(onClosed = { onClosed(); if (td.auth.value !is TdApi.AuthorizationStateReady) td.remove() }, swipe = { first }) { close ->
+        CompositionLocalProvider(LocalTd provides td) {
+            // После входа этот экран ещё миг виден, пока появляется новый аккаунт
+            val shown = if (state is TdApi.AuthorizationStateReady) last else state?.takeIf { !it.away }
+            SideEffect { if (shown != null) last = shown }
+            if (shown != null) LoginScreen(shown, close) { first = it }
+            else Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
         }
     }
 }
@@ -161,6 +201,9 @@ private fun Home() {
     val routes = remember { mutableStateListOf<Route>() }
     val state by Playback.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
+    // Закрывает вход сам его экран, когда доедет. После удачного входа исчезает вместе со всем этим аккаунтом
+    var login by remember { mutableStateOf(Accounts.adding.value) }
+    LaunchedEffect(Unit) { Accounts.adding.collect { if (it != null) login = it } }
     val scope = rememberCoroutineScope()
     val toast: (String) -> Unit = remember {
         { text -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) } }
@@ -203,7 +246,7 @@ private fun Home() {
     // Поле поиска под плеером или другим экраном не должно оставаться активным:
     // при возврате в приложение Android снова открыл бы ему клавиатуру
     val focus = LocalFocusManager.current
-    LaunchedEffect(playerOpen, stack, adding) { focus.clearFocus() }
+    LaunchedEffect(playerOpen, stack, adding, login) { focus.clearFocus() }
     val owner = LocalContext.current as? LifecycleOwner
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) focus.clearFocus() }
@@ -266,6 +309,7 @@ private fun Home() {
                         }
                     }
                 }
+                login?.let { id -> key(id) { AddAccount(id) { login = null } } }
             }
             if (playerOpen && state.track != null) Sheet(onStill = { PlayerSheet.still = it }, onClosed = { playerOpen = false; scope.launch { PlayerSheet.pull.snapTo(0f) } }) { close -> PlayerScreen(state, close) }
             PluginPlace("ui_overlay", Modifier.statusBarsPadding())

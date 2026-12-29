@@ -205,7 +205,12 @@ adb shell am start -W -n $P/.IconTornadoCyberpunk | grep -q 'Status: ok' || fail
 # «Добавить аккаунт» и назад: снова настройки, а не главная
 desc Настройки; adb shell input swipe 540 700 540 1800 200; sleep 2; adb exec-out screencap -p > out/add0.png; tap 'Добавить аккаунт' add; sleep 9; seen0() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q "$1"; }
 adb exec-out screencap -p > out/add1.png; seen0 'Номер телефона' || fail "новый аккаунт начинается не с номера"
-adb shell input keyevent BACK; sleep 4; adb exec-out screencap -p > out/add2.png; seen0 'Добавить аккаунт' || fail "после отмены входа открылись не настройки"
+# Палец ведёт вход вправо: из-под него видны настройки. Вернул палец, и вход остался
+adb shell input motionevent DOWN 300 500; for x in 400 500 600 700; do adb shell input motionevent MOVE $x 500; done; sleep 1; adb exec-out screencap -p > out/add_drag.png
+for x in 600 500 400 310; do adb shell input motionevent MOVE $x 500; done; sleep 1; adb shell input motionevent UP 310 500; sleep 2; seen0 'Номер телефона' || fail "вход закрылся, хотя палец вернули"
+# Увёл дальше четверти: вход закрылся, снова настройки (жеста системы здесь нет, у эмулятора кнопки)
+adb shell input motionevent DOWN 2 1000; for x in 60 160 300 420; do adb shell input motionevent MOVE $x 1000; done; sleep 1; adb exec-out screencap -p > out/add_out.png; adb shell input motionevent UP 420 1000; sleep 4
+adb exec-out screencap -p > out/add2.png; seen0 'Добавить аккаунт' || fail "после отмены входа открылись не настройки"
 seen0 'Новый аккаунт' && fail "отменённый аккаунт остался в списке"; desc Музыка
 
 # Закрыли приложение совсем: трек и место в нём остались

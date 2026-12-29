@@ -78,6 +78,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -139,9 +140,12 @@ import org.drinkless.tdlib.TdApi
 
 private enum class Stage { PHONE, CODE, PASSWORD, QR, EMAIL, EMAIL_CODE, NOBODY, UNKNOWN }
 
-/** Вход в аккаунт: расположение, размеры и поведение как в exteraGram. Части окна лежат в LoginParts.kt. */
+/**
+ * close: вход открыт поверх приложения, и с первого шага его уводят жестом, как любой экран. onFirst: на первом ли он шаге.
+ * Вход в аккаунт: расположение, размеры и поведение как в exteraGram. Части окна лежат в LoginParts.kt.
+ */
 @Composable
-fun LoginScreen(state: TdApi.AuthorizationState) {
+fun LoginScreen(state: TdApi.AuthorizationState, close: (() -> Unit)? = null, onFirst: (Boolean) -> Unit = {}) {
     val td = LocalTd.current
     val accounts by Accounts.list.collectAsState()
     val account = accounts.find { it.id == td.accountId } ?: return
@@ -197,10 +201,12 @@ fun LoginScreen(state: TdApi.AuthorizationState) {
         // Номер можно ввести заново, не начиная вход сначала
         stage in setOf(Stage.CODE, Stage.PASSWORD, Stage.EMAIL, Stage.EMAIL_CODE, Stage.NOBODY) -> { -> error = null; changePhone = true }
         stage == Stage.QR || stage == Stage.UNKNOWN -> { -> td.post(TdApi.LogOut()) }
+        close != null -> close
         other != null -> { -> Accounts.backToSettings = true; Accounts.switchTo(other.id); td.remove() }
         else -> null
     }
-    val gesture = rememberBack(back != null && over.isEmpty() && !asking && !menu) { back?.invoke() }
+    val gesture = rememberBack(back != null && !(close != null && stage == Stage.PHONE) && over.isEmpty() && !asking && !menu) { back?.invoke() }
+    SideEffect { onFirst(stage == Stage.PHONE && over.isEmpty() && !asking && !menu) }
     BackHandler(asking || menu) { asking = false; menu = false }
 
     val codeLength = when (state) {

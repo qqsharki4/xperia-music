@@ -47,6 +47,8 @@ object Accounts {
         val a = JSONArray(Prefs.accounts)
         list.value = List(a.length()) { fromJson(a.getJSONObject(it)) }.ifEmpty { listOf(Account(0)) }
         activeId.value = Prefs.activeAccount
+        // Пока ходили в Telegram за кодом, Android мог закрыть приложение: вход продолжится с того же места
+        adding.value = Prefs.addingAccount.takeIf { id -> id != current.id && get(id) != null }
         list.value.forEach { client(it.id) }
     }
 
@@ -67,23 +69,33 @@ object Accounts {
         Prefs.activeAccount = id
     }
 
-    /** Из какого аккаунта добавляли новый: туда и возвращаемся, если передумали. */
-    private var previous: Int? = null
+    /** Новый аккаунт, в который ещё входят. Приложение тем временем остаётся в прежнем. */
+    val adding = MutableStateFlow<Int?>(null)
 
     /** Главный экран откроется сразу на настройках: оттуда уходили добавлять или удалять аккаунт. */
     var backToSettings = false
 
     /** Куда вернуться со входа. null: других аккаунтов нет. */
-    fun returnFrom(id: Int): Account? = list.value.filter { it.id != id }.let { all -> all.find { it.id == previous } ?: all.firstOrNull { it.name.isNotEmpty() } }
+    fun returnFrom(id: Int): Account? = list.value.filter { it.id != id }.firstOrNull { it.name.isNotEmpty() }
 
     fun add() {
-        previous = activeId.value
         val id = (list.value.maxOf { it.id }) + 1
         val from = current.takeIf { it.hasApi } ?: list.value.firstOrNull { it.hasApi }
         list.update { it + Account(id, from?.apiId ?: 0, from?.apiHash.orEmpty()) } // ключи общие, пока на входе не вписаны другие
         save()
         client(id)
+        adding.value = id
+        Prefs.addingAccount = id
+    }
+
+    /** Вошли: новый аккаунт становится текущим. */
+    fun added(id: Int) {
         switchTo(id)
+        forget(id)
+    }
+
+    private fun forget(id: Int) {
+        if (adding.compareAndSet(id, null)) Prefs.addingAccount = -1
     }
 
     fun toggleChat(id: Int, chat: MusicChat) = update(id) { a ->
@@ -98,6 +110,7 @@ object Accounts {
             list.update { all -> all.filterNot { it.id == id } }
             clients.remove(id)
             save()
+            forget(id)
         }
         folder(id).deleteRecursively()
         App.instance.filesDir.listFiles { f -> f.name.startsWith("library_${id}_") }?.forEach { it.delete() }

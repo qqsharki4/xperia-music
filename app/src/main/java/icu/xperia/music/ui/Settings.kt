@@ -55,7 +55,9 @@ import org.drinkless.tdlib.TdApi
 fun SettingsScreen(open: (String) -> Unit) {
     val td = LocalTd.current
     val account by Accounts.active.collectAsState()
-    val accounts by Accounts.list.collectAsState()
+    val all by Accounts.list.collectAsState()
+    val adding by Accounts.adding.collectAsState()
+    val accounts = all.filter { it.id != adding } // куда ещё не вошли, того в списке нет
     val bot by Prefs.botName.collectAsState()
     val toast = LocalToast.current
     val scope = rememberCoroutineScope()

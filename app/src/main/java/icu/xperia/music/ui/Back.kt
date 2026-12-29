@@ -238,16 +238,17 @@ fun Modifier.under(over: () -> Route?): Modifier {
 
 /**
  * Экран поверх остальных. Уводится системным жестом «назад» или пальцем вправо с любого места, где нет своей прокрутки вбок.
- * Сам решает, когда его можно убрать.
+ * Сам решает, когда его можно убрать. swipe: можно ли сейчас увести его пальцем не от края.
  */
 @Composable
-fun Layer(onClosed: () -> Unit, content: @Composable (close: () -> Unit) -> Unit) {
+fun Layer(onClosed: () -> Unit, swipe: () -> Boolean = { true }, content: @Composable (close: () -> Unit) -> Unit) {
     var entered by rememberSaveable { mutableStateOf(false) }
     val route = remember { Route(if (entered) 1f else 0f) }
     val routes = LocalRoutes.current
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val closed by rememberUpdatedState(onClosed)
+    val canSwipe by rememberUpdatedState(swipe)
     val corner = screenCorner()
     val back = MaterialTheme.colorScheme.background
     val dark = back.luminance() < 0.5f
@@ -289,7 +290,7 @@ fun Layer(onClosed: () -> Unit, content: @Composable (close: () -> Unit) -> Unit
             val next = over()
             if (!route.still) drawRect(Color.Black, alpha = route.shade(dark))
             else if (next != null && !next.still) drawRect(back) // пока этот экран сам стал карточкой, нижние не просвечивают
-        }.pointerInput(route) { swipeAway(route, scope, { focus.clearFocus() }) { leave(it) } },
+        }.pointerInput(route) { swipeAway(route, scope, { canSwipe() }, { focus.clearFocus() }) { leave(it) } },
     ) {
         Box(
             Modifier.fillMaxSize().graphicsLayer { route.run { placeFront(corner) } }.under(over).background(back)
@@ -299,11 +300,11 @@ fun Layer(onClosed: () -> Unit, content: @Composable (close: () -> Unit) -> Unit
 }
 
 /** Палец ведёт экран вправо. Кто внутри уже забрал движение себе (ползунок, список вбок), тому не мешаем. */
-private suspend fun PointerInputScope.swipeAway(route: Route, scope: CoroutineScope, onStart: () -> Unit, onLeave: (Float) -> Unit) {
+private suspend fun PointerInputScope.swipeAway(route: Route, scope: CoroutineScope, allowed: () -> Boolean, onStart: () -> Unit, onLeave: (Float) -> Unit) {
     val speed = VelocityTracker()
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        if (!route.free) return@awaitEachGesture
+        if (!route.free || !allowed()) return@awaitEachGesture
         speed.resetTracking()
         speed.addPointerInputChange(down)
         var from = down.position
