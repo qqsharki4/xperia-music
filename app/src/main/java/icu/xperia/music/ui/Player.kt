@@ -670,6 +670,7 @@ private fun Times(clock: PlayClock, c: PlayerColors, modifier: Modifier) {
 @Composable
 private fun Queue(state: PlayerState, c: PlayerColors, active: Boolean, onSearch: (Boolean) -> Unit) = Column(Modifier.fillMaxSize()) {
     var query by remember { mutableStateOf("") }
+    var settings by remember { mutableStateOf(false) }
     var sought by remember { mutableStateOf("") } // по чему отобран список
     var focused by remember { mutableStateOf(false) }
     // Без rememberLazyListState: он после перезапуска вернул бы старое место, а открываться надо на играющем треке
@@ -702,7 +703,9 @@ private fun Queue(state: PlayerState, c: PlayerColors, active: Boolean, onSearch
             if (query.isNotEmpty()) Key(Icons.Rounded.Close, "Очистить", c, Modifier.padding(horizontal = 4.dp), 32.dp, 18.dp, 10.dp) { query = "" }
         }
         Key(Glyphs.order, "Обратный порядок", c, corner = 8.dp) { Playback.reverse() }
+        Key(Icons.Rounded.Tune, "Настройки очереди", c, corner = 8.dp) { settings = true }
     }
+    if (settings) QueueSettings { settings = false }
     LaunchedEffect(query) {
         if (query.isBlank()) {
             if (sought.isNotEmpty()) { sought = ""; toPlaying() }

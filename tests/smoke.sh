@@ -315,6 +315,17 @@ read -r a b c d <<< "$(grep -oP 'text="Февраль".*?bounds="\K[^"]+' out/he
 adb shell input swipe $(((a+c)/2)) $(((b+d)/2)) $(((a+c)/2)) $(((b+d)/2)) 900; sleep 2; tap 'Играть следующим' next_menu; sleep 2; adb exec-out screencap -p > out/next.png
 seen 'Трек 11 из 12' || fail "трек «следующим» не переехал, а добавился ещё раз"
 adb shell input keyevent KEYCODE_MEDIA_NEXT; sleep 3; [ "$(title)" = Февраль ] || fail "следующим сыграл не тот трек: $(title)"
+# «Дальше от него»: Golden Hour стоит шестым. Он играет следующим, за ним седьмой, а три перепрыгнутых остаются выше
+adb shell am force-stop $P; adb shell "echo flow > $D/files/demo_screen.txt; chown -R $U:$U $D/files; restorecon -RF $D"; launch 6
+adb shell input tap 945 1827; sleep 2; adb exec-out screencap -p > out/rules_queue.png
+desc 'Настройки очереди'; tap 'Дальше от него' rules; sleep 2; adb exec-out screencap -p > out/rules.png; adb shell input keyevent BACK; sleep 2
+adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/jump.xml
+read -r a b c d <<< "$(grep -oP 'text="Golden Hour".*?bounds="\K[^"]+' out/jump.xml | head -1 | tr '][,' '   ')"; [ -n "${d:-}" ] || fail "в очереди не видно Golden Hour"
+adb shell input swipe $(((a+c)/2)) $(((b+d)/2)) $(((a+c)/2)) $(((b+d)/2)) 900; sleep 2; tap 'Играть следующим' jump_menu; sleep 2; adb exec-out screencap -p > out/jump.png
+[ "$(title)" = Полароид ] || fail "прыжок прервал играющий трек: $(title)"
+seen 'Трек 5 из 12' || fail "перепрыгнутые треки не остались выше"
+adb shell input keyevent KEYCODE_MEDIA_NEXT; sleep 2; [ "$(title)" = "Golden Hour" ] || fail "после прыжка сыграл не тот трек: $(title)"
+adb shell input keyevent KEYCODE_MEDIA_NEXT; sleep 2; [ "$(title)" = "Последний рейс домой" ] || fail "очередь не пошла дальше от поставленного трека: $(title)"
 # Длина не указана ни в Telegram, ни в файле (tests/nolength.m4a, 40 секунд): её надо измерить, показать и запомнить
 python3 -c "
 import json

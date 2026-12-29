@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.MoveDown
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Check
@@ -67,6 +68,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import icu.xperia.music.data.History
 import icu.xperia.music.data.Playlist
+import icu.xperia.music.data.Prefs
+import icu.xperia.music.data.QueueRules
 import icu.xperia.music.data.Shelf
 import icu.xperia.music.data.Track
 import icu.xperia.music.player.Playback
@@ -103,7 +106,19 @@ fun TrackMenu(t: Track, close: () -> Unit, header: Boolean = true, extra: @Compo
     val liked = lists.find { it.id == Shelf.FAVORITES }?.tracks.orEmpty().any { it.uniqueId == t.uniqueId }
     if (header) MenuTrack(t)
     MenuGroup {
-        Item("Играть следующим", Icons.AutoMirrored.Rounded.PlaylistPlay) { toast(if (Playback.playNext(t)) "Сыграет следующим" else "Этот трек сейчас играет"); close() }
+        val rules by Prefs.queue.collectAsState()
+        val next: (Boolean) -> Unit = { onward ->
+            toast(when (Playback.playNext(t, onward)) {
+                Playback.Placed.ONWARD -> "Сыграет следующим, дальше очередь пойдёт от него"
+                Playback.Placed.NEXT -> "Сыграет следующим"
+                Playback.Placed.PLAYING -> "Этот трек сейчас играет"
+            })
+            close()
+        }
+        if (rules.after == QueueRules.ASK) {
+            Item("Следующим, потом вернуться", Icons.AutoMirrored.Rounded.PlaylistPlay) { next(false) }
+            Item("Следующим и дальше от него", Icons.Rounded.MoveDown) { next(true) }
+        } else Item("Играть следующим", Icons.AutoMirrored.Rounded.PlaylistPlay) { next(rules.after == QueueRules.ONWARD) }
         Item("В конец очереди", Icons.AutoMirrored.Rounded.QueueMusic) { toast(if (Playback.enqueue(t)) "Сыграет в конце очереди" else "Этот трек сейчас играет"); close() }
         Item("В плейлист", Icons.AutoMirrored.Rounded.PlaylistAdd) { close(); addTo(listOf(t)) }
         Item(if (liked) "В любимом" else "В любимое", if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, selected = liked) { close(); like(t) }

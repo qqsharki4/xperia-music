@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Extension
@@ -87,10 +88,11 @@ fun SettingsScreen(open: (String) -> Unit) {
         }
         Row(accounts.size, accounts.size + 1, "Добавить аккаунт", "По номеру телефона или QR-коду", Icons.Rounded.PersonAdd) { Accounts.add() }
         Heading("Музыка")
-        Row(0, 4, "Где моя музыка", account.chats.joinToString { it.title }.ifEmpty { "Чаты не выбраны" }, Icons.Rounded.LibraryMusic) { open("chat") }
-        Row(1, 4, "Бот для поиска", "@$bot", Icons.Rounded.SmartToy) { dialog = "bot" }
-        Row(2, 4, "Плагины", "Скробблеры и всё, что напишут на Python", Icons.Rounded.Extension) { open("plugins") }
-        Row(3, 4, "Перенос статистики", "Max Music Stats и другой телефон", Icons.Rounded.SyncAlt) { open("transfer") }
+        Row(0, 5, "Где моя музыка", account.chats.joinToString { it.title }.ifEmpty { "Чаты не выбраны" }, Icons.Rounded.LibraryMusic) { open("chat") }
+        Row(1, 5, "Бот для поиска", "@$bot", Icons.Rounded.SmartToy) { dialog = "bot" }
+        Row(2, 5, "Плагины", "Скробблеры и всё, что напишут на Python", Icons.Rounded.Extension) { open("plugins") }
+        Row(3, 5, "Перенос статистики", "Max Music Stats и другой телефон", Icons.Rounded.SyncAlt) { open("transfer") }
+        Row(4, 5, "Очередь", "Что играет после «Играть следующим»", Icons.AutoMirrored.Rounded.QueueMusic) { dialog = "queue" }
         Heading("Вид")
         Row(0, 1, "Оформление", "Тема, цвета, иконка, карточки, фон плеера", Icons.Rounded.Palette) { open("look") }
         Heading("Связь и память")
@@ -102,6 +104,7 @@ fun SettingsScreen(open: (String) -> Unit) {
     }
 
     when (dialog) {
+        "queue" -> QueueSettings { dialog = "" }
         "bot" -> {
             var name by remember { mutableStateOf(bot) }
             AlertDialog(

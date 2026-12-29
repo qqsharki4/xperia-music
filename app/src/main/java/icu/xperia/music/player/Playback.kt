@@ -87,6 +87,7 @@ object Playback {
 
         override fun onEvents(player: Player, events: Player.Events) {
             Rhythm.moved(player.isPlaying, player.playbackParameters.speed)
+            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) player.currentMediaItem?.track?.let { queued -= it.key } // дождался своей очереди
             if (events.contains(Player.EVENT_TIMELINE_CHANGED)) {
                 state.update { s -> s.copy(queue = List(player.mediaItemCount) { player.getMediaItemAt(it).track!! }) }
             }
@@ -255,6 +256,7 @@ object Playback {
 
     fun play(queue: List<Track>, index: Int, origin: String = "") {
         startService()
+        queued.clear()
         state.update { it.copy(source = queue, origin = origin) }
         player.setMediaItems(queue.map(::item), index, 0)
         player.prepare()
@@ -283,8 +285,45 @@ object Playback {
         play(queue, queue.indices.random(), origin)
     }
 
+    /** Кого поставили следующими вручную. */
+    private val queued = HashSet<String>()
+
+    enum class Placed { PLAYING, NEXT, ONWARD }
+
+    /** onward: дальше играет то, что стояло за этим треком. Если в очереди его не было, продолжать не с чего, и он просто встаёт следующим. */
+    fun playNext(t: Track, onward: Boolean): Placed = when {
+        onward && leap(t) -> Placed.ONWARD
+        place(t, true) -> Placed.NEXT
+        else -> Placed.PLAYING
+    }
+
+    private fun leap(t: Track): Boolean {
+        if (player.mediaItemCount == 0) return false
+        val current = player.currentMediaItemIndex
+        val order = order()
+        val at = order.indexOf(current)
+        if (same(current, t)) return false
+        val to = (order.drop(at + 1) + order.take(at)).firstOrNull { same(it, t) } ?: return false
+        val later = Prefs.queue.value.later
+        if (player.shuffleModeEnabled) {
+            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(Order.jump(order, current, to, later).toIntArray(), System.nanoTime()))
+            return true
+        }
+        val line = Order.jump(order.indices.toList(), current, to, later)
+        when {
+            to < current -> player.moveMediaItem(current, to)
+            to == current + 1 -> {}
+            later -> player.moveMediaItems(current + 1, to, player.mediaItemCount - (to - current - 1))
+            else -> player.moveMediaItems(current + 1, to, current)
+        }
+        val now = IntArray(line.size).also { line.forEachIndexed { place, old -> it[old] = place } }
+        player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order.map { now[it] }.toIntArray(), System.nanoTime()))
+        return true
+    }
+
+    private fun same(i: Int, t: Track) = player.getMediaItemAt(i).track.let { it?.key == t.key || it?.uniqueId == t.uniqueId }
+
     /** false: этот трек и так сейчас играет. */
-    fun playNext(t: Track) = place(t, true)
     fun enqueue(t: Track) = place(t, false)
 
     /**
@@ -294,17 +333,19 @@ object Playback {
     private fun place(t: Track, next: Boolean): Boolean {
         if (player.mediaItemCount == 0) { play(listOf(t), 0); return true }
         val current = player.currentMediaItemIndex
-        fun same(i: Int) = player.getMediaItemAt(i).track.let { it?.key == t.key || it?.uniqueId == t.uniqueId }
-        if (same(current)) return false
+        val rules = Prefs.queue.value
+        if (!rules.twice && same(current, t)) return false
         // Плейлист может держать трек и дважды: переезжает тот, что сыграл бы раньше
         val before = order()
         val at = before.indexOf(current)
-        val from = (before.drop(at + 1) + before.take(at)).firstOrNull { same(it) } ?: player.mediaItemCount.also { player.addMediaItem(item(t)) }
+        val from = (before.drop(at + 1) + before.take(at)).firstOrNull { !rules.twice && same(it, t) } ?: player.mediaItemCount.also { player.addMediaItem(item(t)) }
         val order = order()
-        val to = Order.target(order.size, current, from, next)
+        val after = if (next && rules.inTurn) Order.tail(if (player.shuffleModeEnabled) order else order.indices.toList(), current, from) { player.getMediaItemAt(it).track?.key in queued } else current
+        if (next) queued += t.key
+        val to = Order.target(order.size, after, from, next)
         if (to != from) player.moveMediaItem(from, to)
         // Иначе при перемешивании трек попал бы на случайное место
-        player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(Order.moved(order, current, from, to, next), System.nanoTime()))
+        player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(Order.moved(order, after, from, to, next), System.nanoTime()))
         return true
     }
 

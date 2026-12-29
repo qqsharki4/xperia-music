@@ -271,7 +271,7 @@ object PluginBridge {
         val queue = Playback.state.value.queue
         val t = (all + queue).find { it.key == key } ?: Library.tracks.value.find { it.key == key } ?: return@wait false
         when (how) {
-            "next" -> Playback.playNext(t)
+            "next" -> Playback.playNext(t, false) != Playback.Placed.PLAYING
             "last" -> Playback.enqueue(t)
             else -> {
                 val list = if (all.any { it.uniqueId == t.uniqueId }) all else queue

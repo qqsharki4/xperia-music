@@ -5,6 +5,14 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 
+/**
+ * after: что играет после поставленного трека. [BACK] старая очередь, [ONWARD] то, что стояло за ним, [ASK] выбирают в меню.
+ * later: перепрыгнутые сыграют в конце. inTurn: несколько поставленных играют в порядке добавления. twice: трек остаётся и на своём месте.
+ */
+data class QueueRules(val after: Int = BACK, val later: Boolean = false, val inTurn: Boolean = false, val twice: Boolean = false) {
+    companion object { const val BACK = 0; const val ONWARD = 1; const val ASK = 2 }
+}
+
 /** Общие настройки. Всё, что относится к аккаунту, лежит в tg/Accounts. */
 object Prefs {
     private lateinit var p: SharedPreferences
@@ -13,10 +21,19 @@ object Prefs {
     /** Как закрашивается строка текста: 0 целиком, 1 по словам, 2 сверху вниз. */
     val fill = MutableStateFlow(1)
 
+    /** Как ведёт себя очередь, когда трек ставят следующим. */
+    val queue = MutableStateFlow(QueueRules())
+
+    fun setQueue(rules: QueueRules) {
+        p.edit { putInt("queue_after", rules.after); putBoolean("queue_later", rules.later); putBoolean("queue_in_turn", rules.inTurn); putBoolean("queue_twice", rules.twice) }
+        queue.value = rules
+    }
+
     fun init(context: Context) {
         p = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         botName.value = p.getString("bot", DEFAULT_BOT)!!
         fill.value = p.getInt("fill", 1)
+        queue.value = QueueRules(p.getInt("queue_after", 0), p.getBoolean("queue_later", false), p.getBoolean("queue_in_turn", false), p.getBoolean("queue_twice", false))
     }
 
     var accounts: String
