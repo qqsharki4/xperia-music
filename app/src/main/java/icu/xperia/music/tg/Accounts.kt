@@ -79,7 +79,8 @@ object Accounts {
     fun add() {
         previous = activeId.value
         val id = (list.value.maxOf { it.id }) + 1
-        list.update { it + Account(id) }
+        val from = current.takeIf { it.hasApi } ?: list.value.firstOrNull { it.hasApi }
+        list.update { it + Account(id, from?.apiId ?: 0, from?.apiHash.orEmpty()) } // ключи общие, пока на входе не вписаны другие
         save()
         client(id)
         switchTo(id)

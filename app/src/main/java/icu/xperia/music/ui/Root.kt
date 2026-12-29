@@ -15,16 +15,15 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,6 +58,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -84,6 +85,7 @@ import icu.xperia.music.App
 import icu.xperia.music.Demo
 import icu.xperia.music.data.Track
 import icu.xperia.music.player.Playback
+import icu.xperia.music.player.PlayerState
 import icu.xperia.music.tg.Accounts
 import icu.xperia.music.tg.Library
 import icu.xperia.music.tg.TdClient
@@ -149,18 +151,21 @@ private fun withPlayer(screen: String) = screen.substringBefore('/') in setOf("a
 @Composable
 private fun Home() {
     var tab by rememberSaveable { mutableIntStateOf(if (Accounts.backToSettings) Tab.Settings.ordinal else Demo.screen.toIntOrNull() ?: 0) }
-    var stack by rememberSaveable { mutableStateOf(Demo.layer?.let { listOf(it) } ?: emptyList()) }
+    var stack by rememberSaveable { mutableStateOf(Demo.layer?.let { listOf("0#$it") } ?: emptyList()) }
     var playerOpen by rememberSaveable { mutableStateOf(Demo.screen in setOf("player", "queue", "lyrics", "flow")) }
     var adding by remember { mutableStateOf<List<Track>?>(null) }
-    var bottom by remember { mutableStateOf(0.dp) }
+    val bottoms = remember { mutableStateMapOf<Ground, Dp>() }
+    val routes = remember { mutableStateListOf<Route>() }
     val state by Playback.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
     val toast: (String) -> Unit = remember {
         { text -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) } }
     }
-    val open: (String) -> Unit = remember { { if (stack.lastOrNull() != it) stack = stack + it } }
+    val open: (String) -> Unit = remember {
+        // Номер отличает два открытия одного и того же экрана
+        { if (stack.lastOrNull()?.substringAfter('#') != it) stack = stack + "${(stack.maxOfOrNull { s -> s.substringBefore('#').toIntOrNull() ?: 0 } ?: 0) + 1}#$it" }
+    }
     val addTo: (List<Track>) -> Unit = remember { { adding = it } }
     var unliking by remember { mutableStateOf<Track?>(null) }
     val sending = remember { HashSet<String>() }
@@ -206,69 +211,88 @@ private fun Home() {
         if (Demo.screen == "flow") Playback.player.seekTo(50_000)
         if (Demo.screen == "focus") repeat(2) { kotlinx.coroutines.delay(8_000); Demo.stealSound() }
     }
-    CompositionLocalProvider(LocalToast provides toast, LocalBottom provides bottom, LocalOpen provides open, LocalAddTo provides addTo, LocalLike provides like, LocalToChat provides toChat) {
+    CompositionLocalProvider(LocalToast provides toast, LocalRoutes provides routes, LocalOpen provides open, LocalAddTo provides addTo, LocalLike provides like, LocalToChat provides toChat) {
         Box(Modifier.fillMaxSize()) {
-            val top = stack.lastOrNull()
-            val bar = top == null || withPlayer(top)
+            val ground = groundOf(stack.lastOrNull()?.substringAfter('#'))
+            // Мини-плеер и меню лежат на своём экране и ездят вместе с ним
+            val floor: @Composable BoxScope.(Ground) -> Unit = { g -> Floor(g, state, { bottoms[g] = it }, bottoms[g] ?: 0.dp, { playerOpen = true }) { if (g == Ground.Tabs) NavBar(tab) { tab = it } } }
             Box(Modifier.fillMaxSize().drawWithContent { if (!PlayerSheet.covers) drawContent() }) {
-            AnimatedContent(tab, Modifier.follow(tabBack), transitionSpec = {
-                (fadeIn() + slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it / 24 }) togetherWith fadeOut()
-            }, label = "tab") { t ->
-                Box(Modifier.fillMaxSize().statusBarsPadding()) {
-                    tabs.SaveableStateProvider(t) {
-                        when (Tab.entries[t]) {
-                            Tab.Music -> LibraryScreen()
-                            Tab.Search -> SearchScreen()
-                            Tab.Stats -> StatsScreen()
-                            Tab.Settings -> SettingsScreen(open)
+                Box(Modifier.fillMaxSize().under { routes.firstOrNull() }.background(MaterialTheme.colorScheme.background)) {
+                    AnimatedContent(tab, Modifier.follow(tabBack), transitionSpec = {
+                        (fadeIn() + slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it / 24 }) togetherWith fadeOut()
+                    }, label = "tab") { t ->
+                        Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                            CompositionLocalProvider(LocalBottom provides (bottoms[Ground.Tabs] ?: 0.dp)) {
+                                tabs.SaveableStateProvider(t) {
+                                    when (Tab.entries[t]) {
+                                        Tab.Music -> LibraryScreen()
+                                        Tab.Search -> SearchScreen()
+                                        Tab.Stats -> StatsScreen()
+                                        Tab.Settings -> SettingsScreen(open)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    floor(Ground.Tabs)
+                }
+                stack.forEach { item ->
+                    key(item) {
+                        Layer(onClosed = { stack = stack - item }) { close ->
+                            val entry = item.substringAfter('#')
+                            val value = entry.substringAfter('/', "")
+                            val here = groundOf(entry)
+                            CompositionLocalProvider(LocalBottom provides (bottoms[here] ?: 0.dp)) {
+                                when (entry.substringBefore('/')) {
+                                    "chat" -> ChatPicker(first = false, close)
+                                    "proxy" -> ProxyScreen(close)
+                                    "plugins" -> PluginsScreen(value.ifEmpty { null }, { open("plugins/$it") }, close)
+                                    "album" -> AlbumScreen(value, close)
+                                    "artist" -> ArtistScreen(value, close)
+                                    "playlist" -> PlaylistScreen(value.toLong(), close)
+                                    "fill" -> FillScreen(value.toLong(), close)
+                                    "history" -> HistoryScreen(close)
+                                    "transfer" -> TransferScreen(close)
+                                    "icon" -> IconScreen(close)
+                                    "look" -> AppearanceScreen(open, close)
+                                }
+                            }
+                            Box(Modifier.fillMaxSize()) { floor(here) }
                         }
                     }
                 }
             }
-            stack.forEachIndexed { i, entry ->
-                key(i, entry) {
-                    Layer(onClosed = { stack = stack.filterIndexed { n, _ -> n != i } }) { close ->
-                        val value = entry.substringAfter('/', "")
-                        when (entry.substringBefore('/')) {
-                            "chat" -> ChatPicker(first = false, close)
-                            "proxy" -> ProxyScreen(close)
-                            "plugins" -> PluginsScreen(value.ifEmpty { null }, { open("plugins/$it") }, close)
-                            "album" -> AlbumScreen(value, close)
-                            "artist" -> ArtistScreen(value, close)
-                            "playlist" -> PlaylistScreen(value.toLong(), close)
-                            "fill" -> FillScreen(value.toLong(), close)
-                            "history" -> HistoryScreen(close)
-                            "transfer" -> TransferScreen(close)
-                            "icon" -> IconScreen(close)
-                            "look" -> AppearanceScreen(open, close)
-                        }
-                    }
-                }
-            }
-            val back = MaterialTheme.colorScheme.background
-            if (bar && (top == null || state.track != null))
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom).background(Brush.verticalGradient(listOf(Color.Transparent, back.copy(alpha = 0.92f), back))))
-            // Промах мимо меню или мини-плеера не должен нажимать то, что под ними: полоса во всю ширину забирает касания себе
-            if (bar && (top == null || state.track != null))
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height((bottom - 24.dp).coerceAtLeast(0.dp)).pointerInput(Unit) { detectTapGestures {} })
-            Column(
-                Modifier.align(Alignment.BottomCenter).onSizeChanged { bottom = with(density) { it.height.toDp() } }
-                    .navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                AnimatedVisibility(bar && state.track != null) { MiniPlayer(state) { playerOpen = true } }
-                AnimatedVisibility(top == null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                    Box(Modifier.padding(top = 8.dp)) { NavBar(tab) { tab = it } }
-                }
-            }
-            }
-            if (playerOpen && state.track != null) Layer(vertical = true, onStill = { PlayerSheet.still = it }, onClosed = { playerOpen = false; scope.launch { PlayerSheet.pull.snapTo(0f) } }) { close -> PlayerScreen(state, close) }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (bar && !playerOpen) bottom else 24.dp))
+            if (playerOpen && state.track != null) Sheet(onStill = { PlayerSheet.still = it }, onClosed = { playerOpen = false; scope.launch { PlayerSheet.pull.snapTo(0f) } }) { close -> PlayerScreen(state, close) }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (ground != Ground.Bare && !playerOpen) bottoms[ground] ?: 24.dp else 24.dp))
             adding?.let { AddToSheet(it) { adding = null } }
             unliking?.let { t -> Confirm("Убрать из любимого?", "«${t.artist} - ${t.title}» исчезнет из любимого. Из чата трек не удалится.", "Убрать", { unliking = null }) {
                 if (Shelf.playlists.value.find { it.id == Shelf.FAVORITES }?.tracks.orEmpty().any { it.uniqueId == t.uniqueId }) Shelf.toggleFavorite(t)
             } }
         }
+    }
+}
+
+/** Низ экрана: мини-плеер с меню, только мини-плеер или ничего. */
+private enum class Ground { Tabs, Player, Bare }
+
+private fun groundOf(screen: String?) = if (screen == null) Ground.Tabs else if (withPlayer(screen)) Ground.Player else Ground.Bare
+
+@Composable
+private fun BoxScope.Floor(ground: Ground, state: PlayerState, onHeight: (Dp) -> Unit, height: Dp, onPlayer: () -> Unit, menu: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val back = MaterialTheme.colorScheme.background
+    if (ground == Ground.Tabs || ground == Ground.Player && state.track != null) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(height).background(Brush.verticalGradient(listOf(Color.Transparent, back.copy(alpha = 0.92f), back))))
+        // Промах мимо меню или мини-плеера не должен нажимать то, что под ними: полоса во всю ширину забирает касания себе
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height((height - 24.dp).coerceAtLeast(0.dp)).pointerInput(Unit) { detectTapGestures {} })
+    }
+    Column(
+        Modifier.align(Alignment.BottomCenter).onSizeChanged { onHeight(with(density) { it.height.toDp() }) }
+            .navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AnimatedVisibility(ground != Ground.Bare && state.track != null) { MiniPlayer(state, onPlayer) }
+        if (ground == Ground.Tabs) Box(Modifier.padding(top = 8.dp)) { menu() }
     }
 }
 

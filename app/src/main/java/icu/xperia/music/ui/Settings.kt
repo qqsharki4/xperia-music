@@ -83,7 +83,7 @@ fun SettingsScreen(open: (String) -> Unit) {
                 trailing = { if (on) Icon(Icons.Rounded.Check, "Выбран", Modifier.padding(end = 16.dp), MaterialTheme.colorScheme.onPrimaryContainer) },
             )
         }
-        Row(accounts.size, accounts.size + 1, "Добавить аккаунт", "Со своими ключами, прокси и чатами", Icons.Rounded.PersonAdd) { Accounts.add() }
+        Row(accounts.size, accounts.size + 1, "Добавить аккаунт", "По номеру телефона или QR-коду", Icons.Rounded.PersonAdd) { Accounts.add() }
         Heading("Музыка")
         Row(0, 4, "Где моя музыка", account.chats.joinToString { it.title }.ifEmpty { "Чаты не выбраны" }, Icons.Rounded.LibraryMusic) { open("chat") }
         Row(1, 4, "Бот для поиска", "@$bot", Icons.Rounded.SmartToy) { dialog = "bot" }

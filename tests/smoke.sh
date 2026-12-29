@@ -37,15 +37,14 @@ launch 25; shot 2_phone
 grep -q 'Номер телефона' out/2_phone.xml || fail "TDLib не дошёл до ввода номера"
 adb shell cat $D/files/plugins/smoke/settings.json | tee out/plugin.json | grep -q loaded || fail "плагин не загрузился"
 press() { read -r a b c d <<< "$(grep -oP "$1\".*?bounds=\"\K[^\"]+" "out/$2.xml" | head -1 | tr '][,' '   ')"; [ -n "${d:-}" ] || fail "на входе нет «$1»"; adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 3; }
-press 'content-desc="Прокси' 2_phone; shot 3_proxy
+press 'text="Прокси' 2_phone; shot 3_proxy
 grep -q 'Без прокси' out/3_proxy.xml || fail "нет экрана прокси"
 adb shell input keyevent BACK; sleep 2; press 'content-desc="Выбрать страну' 2_phone; shot 4_list; press 'text="Название или код' 4_list; adb shell input text 998; sleep 2; shot 4_country
 grep -q 'Узбекистан' out/4_country.xml || fail "нет страны по коду"
 press 'text="Узбекистан' 4_country; sleep 1; shot 5_number
 for k in 9 0 1; do press "text=\"$k" 5_number; done
-adb shell input text 234567; sleep 1; shot 6_number; press 'content-desc="Дальше' 6_number; shot 7_sure
-grep -q '+998 90 123 45 67' out/7_sure.xml || fail "номер набрался неправильно"
-adb shell input keyevent BACK; sleep 1
+adb shell input text 234567; sleep 1; shot 6_number
+grep -q '+998 90 123 45 67' out/6_number.xml || fail "номер набрался неправильно"
 adb shell pidof $P >/dev/null || fail "процесс умер"
 
 fi
@@ -110,6 +109,14 @@ launch 5
 adb exec-out screencap -p > out/back_half.png; sleep 7
 adb exec-out screencap -p > out/back_done.png; adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/back.xml
 grep -q 'Недавно добавлено' out/back.xml || fail "жест назад не вернул на главную"
+# Свайп вправо посреди экрана: экран едет за пальцем. Чуть потянул и отпустил: остаётся, дальше четверти: закрывается
+where() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/where.xml; grep -q "$1" out/where.xml; }
+adb shell "echo layer:history > $D/files/demo_screen.txt; chown -R $U:$U $D/files; restorecon -RF $D"; launch 5
+adb shell input swipe 300 1300 480 1310 900; sleep 2; where 'text="История"' || fail "короткий свайп закрыл экран"
+where 'Недавно добавлено' && fail "закрытый экран виден чтецу"
+adb shell input swipe 200 1300 900 1500 2500 & sleep 1.6; adb exec-out screencap -p > out/swipe_half.png; wait $!; sleep 2
+adb exec-out screencap -p > out/swipe_done.png; where 'Недавно добавлено' || fail "свайп вправо не закрыл экран"
+where 'text="История"' && fail "экран остался после свайпа"
 adb shell pidof $P >/dev/null || fail "процесс умер"
 
 # Настоящее воспроизведение: музыка идёт, в шторке есть обложка
@@ -191,8 +198,8 @@ adb shell input keyevent HOME; sleep 2; adb shell input swipe 540 1900 540 500 3
 adb shell am start -W -n $P/.IconTornadoCyberpunk | grep -q 'Status: ok' || fail "новая иконка не открывает приложение"; sleep 2; adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 2; desc Музыка
 
 # «Добавить аккаунт» и назад: снова настройки, а не главная
-desc Настройки; adb shell input swipe 540 700 540 1800 200; sleep 2; adb exec-out screencap -p > out/add0.png; tap 'Добавить аккаунт' add; sleep 5; seen0() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q "$1"; }
-adb exec-out screencap -p > out/add1.png; seen0 api_hash || fail "не открылся вход в новый аккаунт"
+desc Настройки; adb shell input swipe 540 700 540 1800 200; sleep 2; adb exec-out screencap -p > out/add0.png; tap 'Добавить аккаунт' add; sleep 9; seen0() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q "$1"; }
+adb exec-out screencap -p > out/add1.png; seen0 'Номер телефона' || fail "новый аккаунт начинается не с номера"
 adb shell input keyevent BACK; sleep 4; adb exec-out screencap -p > out/add2.png; seen0 'Добавить аккаунт' || fail "после отмены входа открылись не настройки"
 seen0 'Новый аккаунт' && fail "отменённый аккаунт остался в списке"; desc Музыка
 
