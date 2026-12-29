@@ -38,13 +38,24 @@ assert len(checks) == 7 and all(v == "ok" for v in checks.values())
 X
 has 'Карточка плагина 0' 1_home; has 'Поверх всего' 1_home
 press 'text="Нажми' 1_home; shot 2_tapped; has 'Карточка плагина 1' 2_tapped
-adb shell input swipe 400 1700 400 1700 900; sleep 2; shot 3_menu; has 'Пункт плагина' 3_menu; press 'text="Пункт плагина' 3_menu; sleep 1
+# Долгое нажатие на строку «Все треки»
+adb shell input swipe 540 1500 540 500 600; sleep 2; shot 2_scrolled
+read -r a b c d <<< "$(grep -oP 'text="Синий понедельник · [^"]*".*?bounds="\K[^"]+' out/2_scrolled.xml | head -1 | tr '][,' '   ')"
+[ -n "${d:-}" ] && adb shell input swipe $a $b $a $b 900 || miss "нет строки трека"; sleep 2; shot 3_menu; has 'Пункт плагина' 3_menu; press 'text="Пункт плагина' 3_menu; sleep 1
 adb shell cat $D/files/plugins/probe/settings.json | grep -q '"picked"' || miss "пункт меню не дошёл до плагина"
 press 'content-desc="Настройки' 1_home; shot 3_settings; has 'перехвачено' 3_settings
-screen layer:plugin/probe/page; launch 14; shot 4_page; has 'Свой экран' 4_page; has 'Обычная кнопка Android' 4_page
+screen layer:plugin/probe/page; launch 14; shot 4_page; has 'Свой экран' 4_page; grep -qi 'обычная кнопка android' out/4_page.xml || miss 'нет настоящего View'
 
 plugins vinyl; screen 0; launch 12; shot 5_vinyl
-screen player; launch 14; shot 6_vinyl_player
+# Настоящий звук: пластинка во весь плеер, пауза нажатием на неё считается перехватом
+python3 -c "
+import wave,struct,math
+w=wave.open('demo.wav','wb'); w.setparams((1,2,22050,0,'NONE','')); w.writeframes(b''.join(struct.pack('<h',int(6000*math.sin(i*0.06))) for i in range(22050*90)))"
+adb push demo.wav $D/files/demo.wav >/dev/null
+adb shell "mkdir -p $D/files/plugins/vinyl; echo '{\"taps\": true}' > $D/files/plugins/vinyl/settings.json"
+screen flow; launch 14; shot 6_vinyl_player; has 'Полароид' 6_vinyl_player; grep -q 'Моя музыка' out/6_vinyl_player.xml && miss "открыт не плеер плагина"
+adb shell input tap 540 800; sleep 3; shot 6_vinyl_paused
+adb shell dumpsys media_session | grep -A40 "package=$P" | grep -q 'state=PAUSED' || miss "нажатие на пластинку не поставило паузу"
 screen layer:plugin/vinyl/collection; launch 12; shot 7_collection
 
 # Дважды упали сразу после запуска: третий раз без плагинов

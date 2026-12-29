@@ -24,6 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -60,7 +62,9 @@ object PluginHost {
     fun init() {
         PlayTracker.listeners += ::onEvent
         // Музыка догрузилась или изменилась: плагины рисуют свои места заново
-        App.scope.launch { Library.tracks.collectLatest { delay(700); if (plugins.value.any { p -> p.enabled }) launch(thread) { runCatching { host.callAttr("refresh_all") } } } }
+        App.scope.launch { Library.tracks.collectLatest { delay(700); redraw() } }
+        // Трек мог смениться и без события: после запуска прошлый стоит на паузе
+        App.scope.launch { Playback.state.map { Triple(it.track?.uniqueId, it.index, it.playing) }.distinctUntilChanged().collectLatest { delay(250); redraw() } }
         App.scope.launch(thread) {
             val a = JSONArray(prefs.getString("list", "[]"))
             plugins.value = List(a.length()) { a.getJSONObject(it).toInfo(a.getJSONObject(it).getBoolean("enabled")) }
@@ -77,6 +81,10 @@ object PluginHost {
             on.forEach { start(it.id) }
             App.scope.launch { delay(12.seconds); prefs.edit().putInt("starting", 0).apply() }
         }
+    }
+
+    private fun redraw() {
+        if (!safe && plugins.value.any { it.enabled }) App.scope.launch(thread) { runCatching { host.callAttr("refresh_all") } }
     }
 
     /** Прошлый запуск закончился падением, а не тем, что приложение закрыли. */
@@ -254,7 +262,7 @@ object PluginBridge {
     fun now(): String {
         val s = Playback.state.value
         val t = s.track ?: return "{}"
-        return t.brief().put("index", s.index).put("playing", s.playing).put("position", wait { Playback.player.currentPosition } / 1000.0).toString()
+        return t.brief().put("index", s.index).put("playing", s.playing).put("position", (Playback.demoPosition ?: wait { Playback.player.currentPosition }) / 1000.0).toString()
     }
 
     /** Включить трек, поставить его следующим или последним. */

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -103,7 +104,8 @@ fun LibraryScreen() {
 
     PullToRefreshBox(loading, Library::refresh, Modifier.fillMaxSize().imePadding()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottom.current)) {
-            item { PluginPlace("ui_home", Modifier.padding(top = 16.dp)) }
+            // Пустое место всё равно занимает точку: иначе список считает его уехавшим вверх, и появившаяся карточка не видна
+            item(key = "plugins") { Box(Modifier.fillMaxWidth().heightIn(min = 1.dp)) { PluginPlace("ui_home", Modifier.padding(top = 16.dp)) } }
             item {
                 Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp)) {
                     // Несколько чатов: название открывает выбор, какой показывать
