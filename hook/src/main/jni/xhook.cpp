@@ -1,5 +1,7 @@
 // Связывает LSPlant с приложением: Dobby ставит перехваты внутри ART, xDL находит его функции по именам.
 #include <dobby.h>
+#include <elf.h>
+#include <fcntl.h>
 #include <jni.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -26,6 +28,21 @@ void *hook_native(void *target, void *replacement) {
     return DobbyHook(target, replacement, &original) == 0 ? original : nullptr;
 }
 
+// На эмуляторе с процессором Intel эта arm-библиотека работает через переводчик, а сам ART нет: трогать его нельзя
+bool native_process() {
+#if defined(__aarch64__)
+    constexpr int own = EM_AARCH64;
+#else
+    constexpr int own = EM_X86_64;
+#endif
+    Elf64_Ehdr header{};
+    const int fd = open("/proc/self/exe", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    const bool ok = read(fd, &header, sizeof header) == sizeof header && header.e_machine == own;
+    close(fd);
+    return ok;
+}
+
 jboolean started(JNIEnv *, jclass) { return ready; }
 jobject hook(JNIEnv *env, jobject self, jobject target, jobject callback) { return lsplant::Hook(env, target, self, callback); }
 jboolean unhook(JNIEnv *env, jclass, jobject target) { return lsplant::UnHook(env, target); }
@@ -45,6 +62,7 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
     };
     if (env->RegisterNatives(type, methods, 4) != JNI_OK) return JNI_ERR;
 
+    if (!native_process()) return JNI_VERSION_1_6;
     std::unique_ptr<void, decltype(&xdl_close)> art{xdl_open("libart.so", XDL_DEFAULT), xdl_close};
     if (!art) return JNI_VERSION_1_6;
     lsplant::InitInfo info{};

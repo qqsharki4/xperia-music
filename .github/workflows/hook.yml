@@ -9,7 +9,7 @@ permissions:
   contents: write
 env:
   LSPLANT: 40cb19489f4bc2fae19907d7f924d6f58869e0a1
-  TAG: hook-1
+  TAG: hook-2
 jobs:
   build:
     runs-on: ubuntu-24.04
