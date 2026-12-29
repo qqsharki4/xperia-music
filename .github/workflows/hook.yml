@@ -81,4 +81,5 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: hook, path: out }
       - env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release create "$TAG" out/xhook.tar.gz out/xhook.tar.gz.sha256 -R "$GITHUB_REPOSITORY" --title "xhook (LSPlant)" --notes "LSPlant $LSPLANT, Dobby, xDL. Sources: hook/"
+        run: |
+          gh release create "$TAG" out/xhook.tar.gz out/xhook.tar.gz.sha256 -R "$GITHUB_REPOSITORY" --title "xhook (LSPlant)" --notes "LSPlant $LSPLANT, Dobby, xDL. Sources: hook/"
