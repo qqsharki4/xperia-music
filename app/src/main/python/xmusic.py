@@ -6,21 +6,32 @@ import time
 import urllib.error
 import urllib.request
 
-API_VERSION = 1
+import xmusic_ui as ui
+
+API_VERSION = 2
 
 
 class Track:
     """Трек и сколько его слушали. Время в секундах, started_at в Unix-времени."""
 
-    def __init__(self, data):
+    def __init__(self, data, player=None):
         self.title = data["title"]
         self.artist = data["artist"]
         self.duration = data["duration"]
-        self.started_at = data["started_at"]
-        self.listened = data["listened"]
+        self.started_at = data.get("started_at", 0)
+        self.listened = data.get("listened", 0)
+        self.key = data.get("key", "")
+        self._player = player
+
+    def play(self):
+        """Включить этот трек. Очередью становится вся музыка."""
+        return self._player._track("play", self)
+
+    def play_next(self): return self._player._track("next", self)
+    def enqueue(self): return self._player._track("last", self)
 
     def to_dict(self):
-        return dict(self.__dict__)
+        return {k: getattr(self, k) for k in ("title", "artist", "duration", "started_at", "listened")}
 
     def __repr__(self):
         return "Track(%r, %r)" % (self.artist, self.title)
@@ -63,6 +74,24 @@ class Button(_Setting):
         super().__init__(method, title, None, hint)
 
 
+class MenuButton(_Setting):
+    """Пункт в меню любого трека. method(track) вызовется по нажатию."""
+    kind = "menu"
+
+    def __init__(self, title, method, icon="extension"):
+        super().__init__(method, title)
+        self.icon = icon
+
+
+class Screen(_Setting):
+    """Свой экран. method() возвращает его содержимое из ui. Открывается со страницы плагина и через self.open(method)."""
+    kind = "screen"
+
+    def __init__(self, title, method, icon="extension", hint=""):
+        super().__init__(method, title, None, hint)
+        self.icon = icon
+
+
 class Player:
     """Управление плеером."""
 
@@ -75,8 +104,29 @@ class Player:
     def previous(self): self._bridge.control("previous")
 
     def library(self):
-        """Вся «моя музыка»: список словарей title, artist, duration."""
+        """Вся «моя музыка»: список словарей title, artist, duration, key."""
         return json.loads(str(self._bridge.library()))
+
+    def tracks(self):
+        """То же, но объектами Track: их можно включать."""
+        return [Track(t, self) for t in self.library()]
+
+    def queue(self):
+        return [Track(t, self) for t in json.loads(str(self._bridge.queue()))]
+
+    def now(self):
+        """Что играет: Track с полями position (секунды), playing, index. None, если ничего."""
+        data = json.loads(str(self._bridge.now()))
+        if not data:
+            return None
+        track = Track(data, self)
+        track.position, track.playing, track.index = data["position"], data["playing"], data["index"]
+        return track
+
+    def seek(self, seconds): self._bridge.control("seek:%s" % float(seconds))
+    def speed(self, value): self._bridge.control("speed:%s" % float(value))
+    def toggle(self): self._bridge.control("toggle")
+    def _track(self, how, track): return bool(self._bridge.track(how, track.key))
 
 
 class Plugin:
@@ -86,6 +136,19 @@ class Plugin:
     author = ""
     description = ""
     settings = []
+    menu = []
+    screens = []
+
+    # Места в интерфейсе. Метод возвращает дерево из ui или None. После нажатий и событий плеера вызывается снова,
+    # в остальных случаях просит self.refresh().
+    ui_home = None      # карточка над списком музыки
+    ui_stats = None     # карточка на экране статистики
+    ui_player = None    # весь плеер вместо обычного
+    ui_mini = None      # мини-плеер вместо обычного
+    ui_overlay = None   # поверх всего приложения
+
+    # on_lyrics(self, title, artist, seconds): вернуть LRC или простой текст. None: текста нет, искать как обычно
+    on_lyrics = None
 
     # Эти методы переопределяет плагин. Они идут в своём потоке, сеть в них разрешена.
     def on_load(self): pass
@@ -106,6 +169,86 @@ class Plugin:
         self._retry_at = 0
         self._delay = 30
         self.player = Player(bridge)
+        self._handlers = {}
+        self._hooks = []
+
+    # ---------- Интерфейс ----------
+
+    def refresh(self, *places):
+        """Нарисовать заново. Без имён обновляются все места и открытые экраны."""
+        self._host_refresh(places)
+
+    def open(self, method):
+        """Открыть свой экран."""
+        self._bridge.open(self.id, method)
+
+    def theme(self, **colors):
+        """Перекрасить приложение: theme(primary="#FF0055", background="#101010"). Имена как в Material 3. Без цветов вернуть обычную тему."""
+        self._bridge.theme(self.id, json.dumps(colors))
+
+    @property
+    def activity(self):
+        """Окно приложения (android.app.Activity) или None, если оно закрыто."""
+        return self._bridge.activity()
+
+    def run_on_ui(self, function):
+        """Выполнить на главном потоке: только на нём можно трогать View."""
+        self._bridge.onUi(self.id, function)
+
+    def _render(self, place):
+        method = getattr(self, place, None)
+        handlers, tree = {}, method() if method else None
+
+        def pack(value):
+            if callable(value):
+                key = str(len(handlers))
+                handlers[key] = value
+                return key
+            if isinstance(value, dict):
+                return {k: pack(v) for k, v in value.items()}
+            if isinstance(value, (list, tuple)):
+                return [pack(v) for v in value]
+            return value
+
+        packed = json.dumps(pack(tree), ensure_ascii=False) if tree else ""
+        old = self._handlers.get(place, (0, {}, {}))
+        # Нажатие могло уйти со старой картинки, поэтому прошлые обработчики ещё живут
+        self._handlers[place] = (old[0] + 1, handlers, old[1])
+        self._bridge.show(self.id, place, old[0] + 1, packed)
+
+    def _handler(self, place, version, key):
+        now, fresh, old = self._handlers.get(place, (0, {}, {}))
+        return (fresh if version == now else old if version == now - 1 else {}).get(key)
+
+    # ---------- Перехват функций ----------
+
+    def hook(self, cls, method, before=None, after=None, replace=None, args=None):
+        """Перехватить метод приложения или Android.
+
+        cls: имя класса ("icu.xperia.music.player.Playback") или сам класс из java.jclass. method: имя, "<init>" это конструктор.
+        before(call) до него, after(call, result) после: что вернёт, то и станет ответом, None оставляет прежний.
+        replace(call) вместо него: исходный вызывается через call.proceed(). У call есть self, args (их можно менять) и method.
+        args: список имён типов, если методов с таким именем несколько; без него перехватываются все.
+        Работает прямо в вызывающем потоке, часто в главном, поэтому без сети и ожиданий. Возвращает объект с remove().
+        """
+        if replace is None:
+            def replace(call):
+                if before:
+                    before(call)
+                result = call.proceed()
+                if after:
+                    changed = after(call, result)
+                    if changed is not None:
+                        return changed
+                return result
+        name = cls if isinstance(cls, str) else cls.getName() if hasattr(cls, "getName") else cls.__module__ + "." + cls.__name__
+        hook = self._bridge.hook(self.id, name, method, None if args is None else ",".join(args), replace)
+        self._hooks.append(hook)
+        return hook
+
+    def deoptimize(self, cls, method):
+        """Если перехват маленького метода не срабатывает, Android встроил его в вызывающий: назови здесь вызывающий."""
+        return bool(self._bridge.deoptimize(cls if isinstance(cls, str) else cls.getName(), method))
 
     def _path(self, name):
         return os.path.join(self._folder, name)

@@ -150,6 +150,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import icu.xperia.music.tg.Library
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.util.lerp
 import androidx.media3.common.Player
@@ -171,7 +173,7 @@ import kotlinx.coroutines.launch
 
 /** Позиция и длительность в миллисекундах. */
 @Composable
-private fun progress(state: PlayerState): Pair<Long, Long> {
+internal fun progress(state: PlayerState): Pair<Long, Long> {
     val p by produceState(0L to 0L, state.track?.key, state.playing) {
         while (true) {
             val listed = (state.track?.durationSec ?: 0) * 1000L
@@ -184,7 +186,7 @@ private fun progress(state: PlayerState): Pair<Long, Long> {
     return p
 }
 
-private fun fraction(p: Pair<Long, Long>) = if (p.second > 0) (p.first.toFloat() / p.second).coerceIn(0f, 1f) else 0f
+internal fun fraction(p: Pair<Long, Long>) = if (p.second > 0) (p.first.toFloat() / p.second).coerceIn(0f, 1f) else 0f
 
 @Composable
 fun MiniPlayer(state: PlayerState, onOpen: () -> Unit) {
@@ -210,7 +212,7 @@ fun MiniPlayer(state: PlayerState, onOpen: () -> Unit) {
 /** Кнопка меняет форму: пауза угловатая, «играть» круглая. */
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun PlayButton(state: PlayerState, modifier: Modifier, playingCorner: Int, pausedCorner: Int, icon: Int, source: MutableInteractionSource = remember { MutableInteractionSource() }) {
+internal fun PlayButton(state: PlayerState, modifier: Modifier, playingCorner: Int, pausedCorner: Int, icon: Int, source: MutableInteractionSource = remember { MutableInteractionSource() }) {
     val c = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     val corner by animateDpAsState((if (state.active) playingCorner else pausedCorner).dp, spring(0.6f, Spring.StiffnessMediumLow), label = "play")
@@ -353,6 +355,11 @@ private class Reel(private val scope: CoroutineScope) {
 
 @Composable
 fun PlayerScreen(state: PlayerState, onClose: () -> Unit) {
+    // Плагин может нарисовать весь плеер сам
+    pluginInstead("ui_player")?.let { tree ->
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Show(tree, Modifier.fillMaxSize().systemBarsPadding()) }
+        return
+    }
     // Размеры как в макете, крупный системный шрифт раскладку не ломает
     val real = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(real.density, 1f)) { Sheet(state, onClose) }

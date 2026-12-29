@@ -184,6 +184,7 @@ fun StatsScreen() {
                 listOf("Неделя", "Месяц", "Год", "Всё").forEachIndexed { i, name -> Pill(name, period == i) { period = i } }
             }
         }
+        item(key = "plugins") { PluginPlace("ui_stats", Modifier.padding(top = 12.dp)) }
         val r = report ?: return@LazyColumn
         val n = r.numbers
         if (r.since == null) {

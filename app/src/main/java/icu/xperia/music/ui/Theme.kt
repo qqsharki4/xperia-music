@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import icu.xperia.music.R
+import icu.xperia.music.plugins.PluginUi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -197,7 +198,8 @@ fun AppTheme(content: @Composable () -> Unit) {
     LaunchedEffect(dark) {
         (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) }?.run { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
     }
-    val target = remember(seed, dark, black) { scheme(seed, dark).let { if (black) black(it) else it } }
+    val paint = PluginUi.colors.values.fold(emptyMap<String, Int>()) { all, one -> all + one }
+    val target = remember(seed, dark, black, paint) { scheme(seed, dark).let { if (black) black(it) else it }.let { if (paint.isEmpty()) it else it.painted(paint) } }
     var from by remember { mutableStateOf(target) }
     var to by remember { mutableStateOf(target) }
     val progress = remember { Animatable(1f) }

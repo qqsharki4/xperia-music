@@ -3,7 +3,7 @@ name: Hook
 on:
   workflow_dispatch:
   push:
-    branches: [main, hook]
+    branches: [hook]
     paths: [hook/**, .github/workflows/hook.yml]
 permissions:
   contents: write

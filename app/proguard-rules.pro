@@ -3,5 +3,7 @@
 -dontwarn org.drinkless.tdlib.**
 -keepattributes SourceFile,LineNumberTable
 
-# Плагины на Python обращаются сюда по именам
--keep class icu.xperia.music.plugins.PluginBridge { *; }
+# Плагины перехватывают функции и обращаются к классам по именам. Поэтому имена не прячутся нигде,
+# а собственный код приложения R8 ещё и не встраивает и не выбрасывает: иначе перехватывать было бы нечего
+-dontobfuscate
+-keep class icu.xperia.music.** { *; }

@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import icu.xperia.music.plugins.PluginBridge
 import icu.xperia.music.ui.AppTheme
 import icu.xperia.music.ui.Root
 import androidx.lifecycle.lifecycleScope
@@ -21,6 +22,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        PluginBridge.attach(this)
         if (Build.VERSION.SDK_INT >= 33 && savedInstanceState == null) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         setContent { AppTheme { Root() } }
         if (Demo.screen == "back") demoBack()

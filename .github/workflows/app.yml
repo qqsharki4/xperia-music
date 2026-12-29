@@ -3,11 +3,12 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths-ignore: ['**.md', .github/workflows/tdlib.yml]
+    paths-ignore: ['**.md', .github/workflows/tdlib.yml, .github/workflows/hook.yml]
 concurrency: { group: apk, cancel-in-progress: true }
 permissions: { contents: read, actions: read }
 env:
   TD_TAG: tdlib-1.8.73
+  HOOK_TAG: hook-1
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -28,6 +29,10 @@ jobs:
           gh release download "$TD_TAG" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/td"
           (cd "$RUNNER_TEMP/td" && sha256sum -c tdlib-arm64.tar.gz.sha256)
           tar xzf "$RUNNER_TEMP/td/tdlib-arm64.tar.gz" -C app/libs-tdlib
+          mkdir -p "$RUNNER_TEMP/xh" app/libs-xhook
+          gh release download "$HOOK_TAG" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/xh"
+          (cd "$RUNNER_TEMP/xh" && sha256sum -c xhook.tar.gz.sha256)
+          tar xzf "$RUNNER_TEMP/xh/xhook.tar.gz" -C app/libs-xhook
       - name: Build
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -73,3 +78,40 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "smoke-${{ matrix.part }}", path: out }
+  plugins:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: gradle/actions/setup-gradle@v6
+      - name: TDLib
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir -p "$RUNNER_TEMP/td" app/libs-tdlib
+          gh release download "$TD_TAG" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/td"
+          (cd "$RUNNER_TEMP/td" && sha256sum -c tdlib-arm64.tar.gz.sha256)
+          tar xzf "$RUNNER_TEMP/td/tdlib-arm64.tar.gz" -C app/libs-tdlib
+          mkdir -p "$RUNNER_TEMP/xh" app/libs-xhook
+          gh release download "$HOOK_TAG" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/xh"
+          (cd "$RUNNER_TEMP/xh" && sha256sum -c xhook.tar.gz.sha256)
+          tar xzf "$RUNNER_TEMP/xh/xhook.tar.gz" -C app/libs-xhook
+      - name: Build for x86_64
+        run: HOOK_TEST=1 ./gradlew :app:assembleRelease
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash tests/smoke_plugins.sh app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: smoke-plugins, path: out }

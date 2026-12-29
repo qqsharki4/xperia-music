@@ -38,6 +38,7 @@ class TdClient(val accountId: Int) {
     @Volatile private var removeOnClose = false
 
     fun start() {
+        if (BuildConfig.HOOK_TEST) return
         runCatching { Client.execute(TdApi.SetLogVerbosityLevel(1)) }
         client = Client.create(::onUpdate, null, null)
     }

@@ -70,6 +70,8 @@ import icu.xperia.music.data.Playlist
 import icu.xperia.music.data.Shelf
 import icu.xperia.music.data.Track
 import icu.xperia.music.player.Playback
+import icu.xperia.music.plugins.PluginHost
+import icu.xperia.music.plugins.PluginUi
 import icu.xperia.music.tg.Library
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -115,6 +117,8 @@ fun TrackMenu(t: Track, close: () -> Unit, header: Boolean = true, extra: @Compo
         val names = remember(who, library, t) { who.of(t.artist, t.title).filter { n -> library.any { who.has(n, it.artist, it.title) } } }
         names.forEach { n -> Item(if (names.size == 1) "Исполнитель" else n, Icons.Rounded.Person) { close(); open("artist/$n") } }
     }
+    val own = PluginUi.buttons.filter { !it.screen }
+    if (own.isNotEmpty()) MenuGroup { own.forEach { b -> Item(b.title, pluginIcon(b.icon)) { close(); PluginHost.menu(b, t) } } }
     MenuGroup { extra() }
 }
 

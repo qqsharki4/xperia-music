@@ -6,3 +6,4 @@ local.properties
 *.apk
 /app/libs-tdlib/
 __pycache__/
+/app/libs-xhook/

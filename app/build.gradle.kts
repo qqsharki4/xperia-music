@@ -4,6 +4,9 @@ plugins {
     id("com.chaquo.python")
 }
 
+// Перехват функций для плагинов: собирается отдельно, см. .github/workflows/hook.yml
+val xhook = file("libs-xhook")
+
 // Готовый TDLib (Java-классы и .so) распаковывается сюда, см. .github/workflows/app.yml
 val tdlib = file("libs-tdlib")
 
@@ -17,10 +20,15 @@ android {
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt() + 1_000_000
         versionName = "0.1.0"
-        ndk { abiFilters += "arm64-v8a" }
+        // Перехват функций нельзя проверить через переводчик arm, поэтому для этой проверки есть сборка под x86_64 без Telegram
+        val hookTest = System.getenv("HOOK_TEST") == "1"
+        ndk { abiFilters += if (hookTest) "x86_64" else "arm64-v8a" }
+        buildConfigField("boolean", "HOOK_TEST", "$hookTest")
     }
     sourceSets["main"].java.srcDir(tdlib.resolve("java"))
     sourceSets["main"].jniLibs.srcDir(tdlib.resolve("libs"))
+    sourceSets["main"].java.srcDir(rootProject.file("hook/src/main/java"))
+    sourceSets["main"].jniLibs.srcDir(xhook)
     signingConfigs {
         create("release") {
             System.getenv("KEYSTORE_FILE")?.let {

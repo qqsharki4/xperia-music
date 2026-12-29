@@ -22,6 +22,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import icu.xperia.music.plugins.PluginHost
 import icu.xperia.music.plugins.PluginInfo
 import icu.xperia.music.plugins.PluginSetting
+import icu.xperia.music.plugins.PluginUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,6 +63,7 @@ fun PluginsScreen(openId: String?, onOpen: (String) -> Unit, onBack: () -> Unit)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val opened = list.find { it.id == openId }
+    val open = LocalOpen.current
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) scope.launch {
@@ -88,11 +91,11 @@ fun PluginsScreen(openId: String?, onOpen: (String) -> Unit, onBack: () -> Unit)
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState())) {
-            if (opened != null) PluginPage(opened, onBack)
+            if (opened != null) PluginPage(opened, open, onBack)
             else {
                 error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
                 if (list.isEmpty()) {
-                    Text("Плагин это файл .py. Он узнаёт, что играет, и может, например, отправлять это на твой сервер.", Modifier.padding(16.dp))
+                    Text("Плагин это файл .py. Он может добавить свои кнопки и экраны, нарисовать другой плеер, перекрасить приложение или отправлять на твой сервер то, что играет.", Modifier.padding(16.dp))
                     TextButton({ context.openLink("https://github.com/qqsharki4/xperia-music/blob/main/PLUGINS.md") }, Modifier.padding(horizontal = 8.dp)) {
                         Text("Как написать свой и готовые примеры")
                     }
@@ -121,7 +124,7 @@ fun PluginsScreen(openId: String?, onOpen: (String) -> Unit, onBack: () -> Unit)
 }
 
 @Composable
-private fun PluginPage(p: PluginInfo, onRemoved: () -> Unit) {
+private fun PluginPage(p: PluginInfo, onScreen: (String) -> Unit, onRemoved: () -> Unit) {
     var settings by remember { mutableStateOf<List<PluginSetting>>(emptyList()) }
     var removing by remember { mutableStateOf(false) }
     val logs by PluginHost.logs.collectAsState()
@@ -131,6 +134,9 @@ private fun PluginPage(p: PluginInfo, onRemoved: () -> Unit) {
         Text(p.description)
         Text("Версия ${p.version} · ${p.author.ifEmpty { "автор не указан" }}", style = MaterialTheme.typography.bodySmall)
         if (!p.enabled) Text("Плагин выключен. Включи его в списке, чтобы увидеть настройки.")
+        PluginUi.buttons.filter { it.screen && it.plugin == p.id }.forEach { b ->
+            FilledTonalButton({ onScreen("plugin/${p.id}/${b.method}") }, Modifier.fillMaxWidth()) { Icon(pluginIcon(b.icon), null); Text("  " + b.title) }
+        }
         settings.forEach { s ->
             when (s.kind) {
                 "switch" -> {

@@ -103,6 +103,7 @@ fun LibraryScreen() {
 
     PullToRefreshBox(loading, Library::refresh, Modifier.fillMaxSize().imePadding()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottom.current)) {
+            item { PluginPlace("ui_home", Modifier.padding(top = 16.dp)) }
             item {
                 Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp)) {
                     // Несколько чатов: название открывает выбор, какой показывать

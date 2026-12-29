@@ -86,6 +86,8 @@ import icu.xperia.music.Demo
 import icu.xperia.music.data.Track
 import icu.xperia.music.player.Playback
 import icu.xperia.music.player.PlayerState
+import icu.xperia.music.plugins.PluginHost
+import icu.xperia.music.plugins.PluginUi
 import icu.xperia.music.tg.Accounts
 import icu.xperia.music.tg.Library
 import icu.xperia.music.tg.TdClient
@@ -105,6 +107,7 @@ val LocalBottom = compositionLocalOf<Dp> { 0.dp }
 @Composable
 fun Root() {
     CrashDialog()
+    if (PluginHost.safe) SafeMode()
     CoverPalette()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val account by Accounts.active.collectAsState()
@@ -146,7 +149,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 /** Экраны со списками треков: под ними остаётся мини-плеер. */
-private fun withPlayer(screen: String) = screen.substringBefore('/') in setOf("album", "artist", "playlist", "fill", "history")
+private fun withPlayer(screen: String) = screen.substringBefore('/') in setOf("plugin", "album", "artist", "playlist", "fill", "history")
 
 @Composable
 private fun Home() {
@@ -192,6 +195,7 @@ private fun Home() {
             }
         }
     }
+    LaunchedEffect(PluginUi.asked) { PluginUi.asked?.let { PluginUi.asked = null; playerOpen = false; open(it) } }
     LaunchedEffect(Unit) { Accounts.backToSettings = false; Playback.restore() }
     // Вкладка, с которой ушли, помнит поиск, прокрутку и выбранный раздел
     val tabs = rememberSaveableStateHolder()
@@ -246,6 +250,7 @@ private fun Home() {
                                 when (entry.substringBefore('/')) {
                                     "chat" -> ChatPicker(first = false, close)
                                     "proxy" -> ProxyScreen(close)
+                                    "plugin" -> PluginScreen(value.substringBefore('/'), value.substringAfter('/'), close)
                                     "plugins" -> PluginsScreen(value.ifEmpty { null }, { open("plugins/$it") }, close)
                                     "album" -> AlbumScreen(value, close)
                                     "artist" -> ArtistScreen(value, close)
@@ -263,6 +268,7 @@ private fun Home() {
                 }
             }
             if (playerOpen && state.track != null) Sheet(onStill = { PlayerSheet.still = it }, onClosed = { playerOpen = false; scope.launch { PlayerSheet.pull.snapTo(0f) } }) { close -> PlayerScreen(state, close) }
+            PluginPlace("ui_overlay", Modifier.statusBarsPadding())
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (ground != Ground.Bare && !playerOpen) bottoms[ground] ?: 24.dp else 24.dp))
             adding?.let { AddToSheet(it) { adding = null } }
             unliking?.let { t -> Confirm("Убрать из любимого?", "«${t.artist} - ${t.title}» исчезнет из любимого. Из чата трек не удалится.", "Убрать", { unliking = null }) {
@@ -291,7 +297,10 @@ private fun BoxScope.Floor(ground: Ground, state: PlayerState, onHeight: (Dp) ->
             .navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        AnimatedVisibility(ground != Ground.Bare && state.track != null) { MiniPlayer(state, onPlayer) }
+        AnimatedVisibility(ground != Ground.Bare && state.track != null) {
+            val own = pluginInstead("ui_mini")
+            if (own != null) Show(own, Modifier.fillMaxWidth().bouncy(card(24), onClick = onPlayer)) else MiniPlayer(state, onPlayer)
+        }
         if (ground == Ground.Tabs) Box(Modifier.padding(top = 8.dp)) { menu() }
     }
 }
@@ -316,6 +325,18 @@ private fun NavBar(selected: Int, onSelect: (Int) -> Unit) {
             }
         }
     }
+}
+
+/** С плагинами приложение падало, поэтому оно открылось без них. */
+@Composable
+private fun SafeMode() {
+    var shown by rememberSaveable { mutableStateOf(true) }
+    if (shown) AlertDialog(
+        onDismissRequest = { shown = false }, title = { Text("Плагины отключены") },
+        text = { Text("Приложение дважды подряд закрылось сразу после запуска. Возможно, виноват плагин. Выключи лишние в Настройках или попробуй запустить их ещё раз.") },
+        confirmButton = { TextButton({ shown = false; PluginHost.retry() }) { Text("Запустить снова") } },
+        dismissButton = { TextButton({ shown = false }) { Text("Без плагинов") } },
+    )
 }
 
 @Composable

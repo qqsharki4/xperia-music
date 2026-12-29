@@ -1,6 +1,7 @@
 package icu.xperia.music.data
 
 import icu.xperia.music.App
+import icu.xperia.music.plugins.PluginHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -277,6 +278,9 @@ object LyricsWeb {
         Result(top?.lyrics, got.count { it?.isSuccess == true } >= sources.size - 2) // одна-две базы лежат почти всегда
     }
 
+    /** Текст от плагина: LRC, а если меток времени нет, то просто слова. */
+    fun own(text: String, source: String): Lyrics? = (hit(LyricsFormat.lrc(text), source) ?: plain(text, source))?.lyrics
+
     private fun hit(raw: List<RawLine>, source: String): Hit? {
         val lines = LyricsFormat.build(raw)
         if (lines.none { !it.pause }) return null
@@ -383,6 +387,8 @@ object LyricsStore {
         val cache = file(track)
         val old = if (cache.exists()) runCatching { JSONObject(cache.readText()) }.getOrNull() else null
         val saved = old?.let { runCatching { read(it) }.getOrNull() }
+        // Плагин со своей базой текстов главнее общих, но не главнее выбора вручную
+        if (old?.optBoolean("picked") != true) PluginHost.lyrics(track.title, track.artist, track.durationSec)?.let { (name, text) -> LyricsWeb.own(text, name)?.let { return@withContext it } }
         // Неточный текст, найденный ещё до новых баз, один раз ищем заново
         if (!force && saved != null && (saved.exact || old.optBoolean("picked") || old.optInt("bases") >= BASES)) return@withContext saved
         val found = try { LyricsWeb.find(track.title, track.artist, track.durationSec) }
