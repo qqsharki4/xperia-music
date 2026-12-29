@@ -318,6 +318,7 @@ adb shell input keyevent KEYCODE_MEDIA_NEXT; sleep 3; [ "$(title)" = Февра�
 # «Дальше от него»: Golden Hour стоит шестым. Он играет следующим, за ним седьмой, а три перепрыгнутых остаются выше
 adb shell am force-stop $P; adb shell "echo flow > $D/files/demo_screen.txt; chown -R $U:$U $D/files; restorecon -RF $D"; launch 6
 adb shell input tap 945 1827; sleep 2; adb exec-out screencap -p > out/rules_queue.png
+adb shell input keyevent KEYCODE_MEDIA_PREVIOUS; sleep 1 # на начало трека: демо короткое и сменилось бы само
 desc 'Настройки очереди'; tap 'Дальше от него' rules; sleep 2; adb exec-out screencap -p > out/rules.png; adb shell input keyevent BACK; sleep 2
 adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/jump.xml
 read -r a b c d <<< "$(grep -oP 'text="Golden Hour".*?bounds="\K[^"]+' out/jump.xml | head -1 | tr '][,' '   ')"; [ -n "${d:-}" ] || fail "в очереди не видно Golden Hour"
