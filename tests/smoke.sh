@@ -41,6 +41,7 @@ grep -q 'Номер телефона' out/2_phone.xml || fail "TDLib не дош
 adb shell cat $D/files/plugins/smoke/settings.json | tee out/plugin.json | grep -q loaded || fail "плагин не загрузился"
 press 'content-desc="Другие параметры' 2_phone; shot 2_menu; press 'text="Настройки прокси' 2_menu; shot 3_proxy
 grep -q 'Без прокси' out/3_proxy.xml || fail "нет экрана прокси"
+press 'text="WEB' 3_proxy; shot 3_web; grep -q 'Адрес сайта' out/3_web.xml || fail "нет веб-прокси"
 adb shell input keyevent BACK; sleep 2; press 'content-desc="Выбрать страну' 2_phone; shot 4_list; press 'content-desc="Поиск' 4_list; adb shell input text 998; sleep 2; shot 4_country
 grep -q 'Узбекистан' out/4_country.xml || fail "нет страны по коду"
 press 'text="[^"]*Узбекистан' 4_country; sleep 1; shot 5_number

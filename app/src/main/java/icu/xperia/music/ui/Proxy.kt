@@ -1,5 +1,6 @@
 package icu.xperia.music.ui
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Arrangement
@@ -98,9 +99,9 @@ fun ProxyScreen(onBack: () -> Unit) {
                         is TdApi.ProxyTypeMtproto -> "MTProto"
                         is TdApi.ProxyTypeSocks5 -> "SOCKS5"
                         is TdApi.ProxyTypeHttp -> "HTTP"
-                        else -> "Веб"
+                        else -> "WEB"
                     }
-                    GroupRow(i + 1, list.size + 1, "${p.proxy.server}:${p.proxy.port}", "$type · ${pings[p.id].orEmpty()}", selected = p.isEnabled,
+                    GroupRow(i + 1, list.size + 1, (p.proxy.type as? TdApi.ProxyTypeWeb)?.let { listOf(p.proxy.server, it.path).filter(String::isNotEmpty).joinToString("/") } ?: "${p.proxy.server}:${p.proxy.port}", "$type · ${pings[p.id].orEmpty()}", selected = p.isEnabled,
                         leading = { Mark(p.isEnabled, Icons.Rounded.VpnKey) }, onClick = { act { td.send(TdApi.EnableProxy(p.id)) } },
                         trailing = { IconButton({ act { td.send(TdApi.RemoveProxy(p.id)) } }) { Icon(Icons.Rounded.Delete, "Удалить") } })
                 }
@@ -119,23 +120,26 @@ fun ProxyScreen(onBack: () -> Unit) {
 
             Heading("Добавить")
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp)) {
-                listOf("Ссылка", "MTProto", "SOCKS5", "HTTP").forEachIndexed { i, name ->
+                listOf("Ссылка", "MTProto", "SOCKS5", "HTTP", "WEB").forEachIndexed { i, name ->
                     Pill(name, kind == i) { kind = i }
                 }
             }
             if (kind == 0) {
-                Input(link, "tg://proxy… или t.me/proxy…", single = false) { link = it }
+                Input(link, "Ссылка tg://… или t.me/…", single = false) { link = it }
             } else {
-                Input(host, "Сервер") { host = it }
-                Input(port, "Порт") { port = it }
-                if (kind != 1) Input(user, "Логин, если есть") { user = it }
-                Input(pass, if (kind == 1) "Секрет" else "Пароль, если есть") { pass = it }
+                Input(host, if (kind == 4) "Адрес сайта, например proxy.example.com" else "Сервер") { host = it }
+                if (kind != 4) Input(port, "Порт") { port = it }
+                if (kind == 2 || kind == 3) Input(user, "Логин, если есть") { user = it }
+                Input(pass, if (kind == 1 || kind == 4) "Секрет" else "Пароль, если есть") { pass = it }
             }
-            BigButton("Добавить и включить", if (kind == 0) link.isNotBlank() else host.isNotBlank() && port.isNotBlank()) {
+            BigButton("Добавить и включить", if (kind == 0) link.isNotBlank() else host.isNotBlank() && if (kind == 4) pass.isNotBlank() else port.isNotBlank()) {
                 act {
-                    val proxy = if (kind == 0) {
-                        val target = td.send<TdApi.InternalLinkType>(TdApi.GetInternalLinkType(link.trim()))
-                        (target as? TdApi.InternalLinkTypeProxy)?.proxy ?: throw TdException(0, "Это не ссылка на прокси")
+                    val proxy = if (kind == 0 || kind == 4) {
+                        // У веб-прокси адрес с путём и секрет в двух видах: их разбирает сама TDLib
+                        val site = host.trim().removePrefix("https://").trim('/')
+                        val address = if (kind == 0) link.trim() else "tg://webproxy?server=${Uri.encode(site)}&secret=${Uri.encode(pass.trim())}"
+                        val target = td.send<TdApi.InternalLinkType>(TdApi.GetInternalLinkType(address))
+                        (target as? TdApi.InternalLinkTypeProxy)?.proxy ?: throw TdException(0, if (kind == 0) "Это не ссылка на прокси" else "Проверь адрес и секрет")
                     } else TdApi.Proxy(
                         host.trim(), port.trim().toIntOrNull() ?: throw TdException(0, "Порт должен быть числом"),
                         when (kind) {

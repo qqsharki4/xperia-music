@@ -31,6 +31,9 @@ class TdClient(val accountId: Int) {
     val files = ConcurrentHashMap<Int, TdApi.File>()
     val fileLock = Object()
 
+    /** Страницы веб-прокси. */
+    private val carriers = WebCarriers(App.instance, ::post)
+
     /** После закрытия удалить аккаунт с телефона, а не запускать заново. */
     @Volatile private var removeOnClose = false
 
@@ -43,6 +46,7 @@ class TdClient(val accountId: Int) {
         when (update) {
             is TdApi.UpdateAuthorizationState -> onAuth(update.authorizationState)
             is TdApi.UpdateConnectionState -> connection.value = update.state
+            is TdApi.UpdateWebProxyCarrierOpened, is TdApi.UpdateWebProxyCarrierData, is TdApi.UpdateWebProxyCarrierClosed -> carriers.onUpdate(update as TdApi.Update)
             is TdApi.UpdateFile -> {
                 files[update.file.id] = update.file
                 synchronized(fileLock) { fileLock.notifyAll() }
@@ -60,6 +64,7 @@ class TdClient(val accountId: Int) {
                 if (me is TdApi.User) Accounts.update(accountId) { it.copy(name = "${me.firstName} ${me.lastName}".trim()) }
             }
             is TdApi.AuthorizationStateClosed -> {
+                carriers.closeAll()
                 files.clear()
                 client = null
                 if (removeOnClose) {
