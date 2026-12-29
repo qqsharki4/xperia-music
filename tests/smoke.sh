@@ -15,7 +15,10 @@ adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 PART=${PART:-all}
 if [ $PART != live ]; then
 launch 12; shot 1_keys
-grep -q api_hash out/1_keys.xml || fail "нет экрана ключей"
+press() { read -r a b c d <<< "$(grep -oP "$1\".*?bounds=\"\K[^\"]+" "out/$2.xml" | head -1 | tr '][,' '   ')"; [ -n "${d:-}" ] || fail "на входе нет «$1»"; adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 3; }
+grep -q 'Номер телефона' out/1_keys.xml || fail "вход начинается не с номера"
+press 'content-desc="Другие параметры' 1_keys; shot 1_menu; press 'text="Ключи Telegram API' 1_menu; shot 1_dialog
+grep -q api_hash out/1_dialog.xml || fail "нет окошка с ключами"
 fi
 
 adb shell am force-stop $P
@@ -36,15 +39,16 @@ if [ $PART != live ]; then
 launch 25; shot 2_phone
 grep -q 'Номер телефона' out/2_phone.xml || fail "TDLib не дошёл до ввода номера"
 adb shell cat $D/files/plugins/smoke/settings.json | tee out/plugin.json | grep -q loaded || fail "плагин не загрузился"
-press() { read -r a b c d <<< "$(grep -oP "$1\".*?bounds=\"\K[^\"]+" "out/$2.xml" | head -1 | tr '][,' '   ')"; [ -n "${d:-}" ] || fail "на входе нет «$1»"; adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 3; }
-press 'text="Прокси' 2_phone; shot 3_proxy
+press 'content-desc="Другие параметры' 2_phone; shot 2_menu; press 'text="Настройки прокси' 2_menu; shot 3_proxy
 grep -q 'Без прокси' out/3_proxy.xml || fail "нет экрана прокси"
-adb shell input keyevent BACK; sleep 2; press 'content-desc="Выбрать страну' 2_phone; shot 4_list; press 'text="Название или код' 4_list; adb shell input text 998; sleep 2; shot 4_country
+adb shell input keyevent BACK; sleep 2; press 'content-desc="Выбрать страну' 2_phone; shot 4_list; press 'content-desc="Поиск' 4_list; adb shell input text 998; sleep 2; shot 4_country
 grep -q 'Узбекистан' out/4_country.xml || fail "нет страны по коду"
 press 'text="Узбекистан' 4_country; sleep 1; shot 5_number
 for k in 9 0 1; do press "text=\"$k" 5_number; done
 adb shell input text 234567; sleep 1; shot 6_number
 grep -q '+998 90 123 45 67' out/6_number.xml || fail "номер набрался неправильно"
+press 'content-desc="Готово' 6_number; shot 7_sure; grep -q 'Правильно ли указан номер' out/7_sure.xml || fail "не спросил про номер"
+press 'text="Изменить' 7_sure; shot 8_edit; grep -q 'Правильно ли' out/8_edit.xml && fail "вопрос про номер не закрылся"
 adb shell pidof $P >/dev/null || fail "процесс умер"
 
 fi

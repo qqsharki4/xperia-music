@@ -2,38 +2,37 @@ package icu.xperia.music.ui
 
 import android.content.Context
 import android.telephony.TelephonyManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,8 +43,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,31 +56,25 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Backspace
-import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PersonOff
-import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.QrCode2
-import androidx.compose.material.icons.rounded.QuestionMark
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.toShape
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -94,21 +89,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -116,6 +108,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.OffsetMapping
@@ -123,11 +116,15 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
+import com.google.android.gms.auth.api.identity.GetPhoneNumberHintIntentRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailabilityLight
 import icu.xperia.music.Demo
 import icu.xperia.music.data.Country
 import icu.xperia.music.data.Phones
@@ -140,25 +137,30 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
-private enum class Stage { KEYS, WAIT, PHONE, CODE, PASSWORD, QR, EMAIL, EMAIL_CODE, NOBODY, UNKNOWN }
+private enum class Stage { PHONE, CODE, PASSWORD, QR, EMAIL, EMAIL_CODE, NOBODY, UNKNOWN }
 
-/** Вход в аккаунт. Крупный заголовок, карточки как в настройках, одна широкая кнопка и цифры на своей клавиатуре. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** Вход в аккаунт: расположение, размеры и поведение как в exteraGram. Части окна лежат в LoginParts.kt. */
 @Composable
 fun LoginScreen(state: TdApi.AuthorizationState) {
     val td = LocalTd.current
     val accounts by Accounts.list.collectAsState()
     val account = accounts.find { it.id == td.accountId } ?: return
     val context = LocalContext.current
+    val c = ink()
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var editKeys by remember { mutableStateOf(false) }
     var changePhone by remember(state) { mutableStateOf(false) }
     var over by remember { mutableStateOf("") } // экран поверх: proxy или country
+    var menu by remember { mutableStateOf(false) }
+    var keys by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
+    var forgot by remember { mutableStateOf(false) }
+    var missing by remember { mutableIntStateOf(0) } // сколько раз нажали «дальше» с пустым полем
+    var waiting by remember { mutableStateOf<TdApi.Function<TdApi.Ok>?>(null) } // отправится, как только примутся ключи
+    var line by remember { mutableStateOf("") } // пароль или почта
     val phone = remember { PhoneInput(context) }
     val paramsError by td.paramsError.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(state) { error = null; busy = false }
 
     fun run(function: TdApi.Function<TdApi.Ok>) {
         if (busy) return
@@ -168,11 +170,20 @@ fun LoginScreen(state: TdApi.AuthorizationState) {
             try { td.send(function) } catch (e: Exception) { error = e.human() } finally { busy = false }
         }
     }
+    /** Первый шаг: без ключей Telegram не ответит, поэтому сначала спросить их. */
+    fun first(function: TdApi.Function<TdApi.Ok>) {
+        if (state !is TdApi.AuthorizationStateWaitTdlibParameters) return run(function)
+        waiting = function
+        if (!account.hasApi || paramsError != null) keys = true
+    }
+    LaunchedEffect(state) {
+        error = null; busy = false; line = ""
+        if (state is TdApi.AuthorizationStateWaitPhoneNumber) waiting?.let { waiting = null; run(it) }
+    }
+    LaunchedEffect(paramsError) { if (paramsError != null) keys = true }
 
     val stage = when {
-        editKeys || (state is TdApi.AuthorizationStateWaitTdlibParameters && (!account.hasApi || paramsError != null)) -> Stage.KEYS
-        state is TdApi.AuthorizationStateWaitTdlibParameters -> Stage.WAIT
-        state is TdApi.AuthorizationStateWaitPhoneNumber || changePhone -> Stage.PHONE
+        state is TdApi.AuthorizationStateWaitTdlibParameters || state is TdApi.AuthorizationStateWaitPhoneNumber || changePhone -> Stage.PHONE
         state is TdApi.AuthorizationStateWaitCode -> Stage.CODE
         state is TdApi.AuthorizationStateWaitPassword -> Stage.PASSWORD
         state is TdApi.AuthorizationStateWaitOtherDeviceConfirmation -> Stage.QR
@@ -183,137 +194,143 @@ fun LoginScreen(state: TdApi.AuthorizationState) {
     }
     val other = remember(accounts) { Accounts.returnFrom(account.id) }
     val back: (() -> Unit)? = when {
-        editKeys -> { -> editKeys = false }
         // Номер можно ввести заново, не начиная вход сначала
         stage in setOf(Stage.CODE, Stage.PASSWORD, Stage.EMAIL, Stage.EMAIL_CODE, Stage.NOBODY) -> { -> error = null; changePhone = true }
         stage == Stage.QR || stage == Stage.UNKNOWN -> { -> td.post(TdApi.LogOut()) }
         other != null -> { -> Accounts.backToSettings = true; Accounts.switchTo(other.id); td.remove() }
         else -> null
     }
-    val gesture = rememberBack(back != null && over.isEmpty()) { back?.invoke() }
+    val gesture = rememberBack(back != null && over.isEmpty() && !asking && !menu) { back?.invoke() }
+    BackHandler(asking || menu) { asking = false; menu = false }
+
+    val codeLength = when (state) {
+        is TdApi.AuthorizationStateWaitCode -> lengthOf(state.codeInfo.type)
+        is TdApi.AuthorizationStateWaitEmailCode -> state.codeInfo?.length ?: 0
+        else -> 0
+    }
+    val byLetters = stage in setOf(Stage.CODE, Stage.EMAIL_CODE) && codeLength !in 3..8 // код из букв или неизвестной длины
+    val pad = stage == Stage.PHONE || stage in setOf(Stage.CODE, Stage.EMAIL_CODE) && !byLetters
+    val typing = remember(stage, state) { CodeInput(codeLength) }
+    typing.onFull = { run(if (stage == Stage.EMAIL_CODE) TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(it)) else TdApi.CheckAuthenticationCode(it)) }
+    fun next() {
+        when (stage) {
+            Stage.PHONE -> if (asking) {
+                asking = false
+                first(TdApi.SetAuthenticationPhoneNumber(phone.full, null))
+            } else if (phone.ready) asking = true else missing++
+            else -> if (line.isBlank()) missing++ else run(when (stage) {
+                Stage.PASSWORD -> TdApi.CheckAuthenticationPassword(line)
+                Stage.EMAIL -> TdApi.SetAuthenticationEmailAddress(line.trim())
+                Stage.EMAIL_CODE -> TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(line.trim()))
+                else -> TdApi.CheckAuthenticationCode(line.trim())
+            })
+        }
+    }
 
     val routes = remember { mutableStateListOf<Route>() }
+    val sure by animateFloatAsState(if (asking) 1f else 0f, tween(250, easing = FastOutSlowInEasing), label = "sure")
     CompositionLocalProvider(LocalRoutes provides routes) { Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().under { routes.firstOrNull() }.background(MaterialTheme.colorScheme.background).follow(gesture).systemBarsPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                if (back != null) Round(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", false, back)
-                if (state !is TdApi.AuthorizationStateWaitTdlibParameters) ConnectionLine()
-            }
-            AnimatedContent(stage to state, Modifier.weight(1f), contentKey = { it.first }, transitionSpec = {
-                val d = if (targetState.first.ordinal >= initialState.first.ordinal) 1 else -1
-                (fadeIn(tween(220, 60)) + slideInHorizontally(spring(1f, 420f)) { it / 3 * d }) togetherWith (fadeOut(tween(120)) + slideOutHorizontally(spring(1f, 420f)) { -it / 3 * d })
-            }, label = "stage") { (step, now) ->
-                when (step) {
-                    Stage.KEYS -> ApiKeys(paramsError) { id, hash -> editKeys = false; td.setApi(id, hash) }
-                    Stage.WAIT -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator(Modifier.size(72.dp)) }
-                    Stage.PHONE -> PhonePage(phone, busy, error, { over = "country" }, { run(TdApi.RequestQrCodeAuthentication(longArrayOf())) }, { over = "proxy" }, { editKeys = true }) { run(TdApi.SetAuthenticationPhoneNumber(it, null)) }
-                    Stage.CODE -> (now as? TdApi.AuthorizationStateWaitCode)?.codeInfo?.let { info ->
-                        val number = phone.pretty(info.phoneNumber)
-                        val (length, text) = when (val t = info.type) {
-                            is TdApi.AuthenticationCodeTypeTelegramMessage -> t.length to "Код пришёл сообщением в Telegram на другом твоём устройстве"
-                            is TdApi.AuthenticationCodeTypeSms -> t.length to "Код пришёл в SMS на номер $number"
-                            is TdApi.AuthenticationCodeTypeCall -> t.length to "Код продиктуют по телефону $number"
-                            is TdApi.AuthenticationCodeTypeMissedCall -> t.length to "Тебе позвонят с номера ${t.phoneNumberPrefix}… Код это его последние цифры"
-                            is TdApi.AuthenticationCodeTypeFragment -> t.length to "Код пришёл на fragment.com"
-                            else -> 0 to "Код отправлен на $number"
+        Box(Modifier.fillMaxSize().under { routes.firstOrNull() }.background(c.back).follow(gesture)) {
+            Column(Modifier.fillMaxSize().then(if (sure > 0f) Modifier.blur((sure * 14).dp) else Modifier).systemBarsPadding().imePadding()) {
+                AnimatedContent(stage to state, Modifier.weight(1f).clipToBounds(), contentKey = { it.first }, transitionSpec = {
+                    val d = if (targetState.first.ordinal >= initialState.first.ordinal) 1 else -1
+                    val move = tween<IntOffset>(300, easing = SpeedUpSlowDown)
+                    slideInHorizontally(move) { it * d } togetherWith slideOutHorizontally(move) { -it * d } using null
+                }, label = "stage") { (step, now) ->
+                    when (step) {
+                        Stage.PHONE -> PhonePage(phone, missing) { over = "country" }
+                        Stage.CODE -> (now as? TdApi.AuthorizationStateWaitCode)?.codeInfo?.let { info ->
+                            val number = phone.pretty(info.phoneNumber)
+                            val type = info.type
+                            val (title, text) = when (type) {
+                                is TdApi.AuthenticationCodeTypeTelegramMessage -> "Проверьте сообщения в Telegram" to "Мы отправили код в приложение **Telegram** на другом Вашем устройстве."
+                                is TdApi.AuthenticationCodeTypeCall -> "Введите код" to "Мы звоним на номер **$number**, чтобы продиктовать код."
+                                is TdApi.AuthenticationCodeTypeMissedCall -> "Введите код" to "Вам позвонят с номера **${type.phoneNumberPrefix}…** Код это его последние цифры."
+                                is TdApi.AuthenticationCodeTypeFragment -> "Введите код" to "Получите код для **$number** в разделе Anonymous Numbers платформы Fragment."
+                                else -> "Введите код" to "Мы отправили SMS с кодом проверки на Ваш телефон **$number**."
+                            }
+                            CodePage(if (type is TdApi.AuthenticationCodeTypeTelegramMessage) Picture.LAPTOP else Picture.SMS, title, text, typing.takeIf { !byLetters }, line, missing, busy, error, { line = it }, ::next, { error = null }) {
+                                if (info.nextType != null) Resend(info) { run(TdApi.ResendAuthenticationCode(TdApi.ResendCodeReasonUserRequest())) }
+                            }
                         }
-                        val inApp = info.type is TdApi.AuthenticationCodeTypeTelegramMessage
-                        val resend: (@Composable () -> Unit)? = if (info.nextType == null) null else { -> Resend(info) { run(TdApi.ResendAuthenticationCode(TdApi.ResendCodeReasonUserRequest())) } }
-                        CodePage(if (inApp) Icons.Rounded.Devices else Icons.Rounded.Sms, if (inApp) "Проверь Telegram" else "Введи код", text, length, busy, error, resend) { run(TdApi.CheckAuthenticationCode(it)) }
-                    }
-                    Stage.PASSWORD -> (now as? TdApi.AuthorizationStateWaitPassword)?.let { s ->
-                        FieldPage(Icons.Rounded.Lock, "Облачный пароль", "У аккаунта включена двухэтапная проверка. Введи пароль, который задал в Telegram", "Пароль",
-                            if (s.passwordHint.isNullOrEmpty()) "" else "Подсказка: ${s.passwordHint}", KeyboardType.Password, busy, error) { run(TdApi.CheckAuthenticationPassword(it)) }
-                    }
-                    Stage.QR -> (now as? TdApi.AuthorizationStateWaitOtherDeviceConfirmation)?.let { s ->
-                        Page("Войти по номеру телефона", quiet = true, onNext = { td.post(TdApi.LogOut()) }) {
-                            Words("Вход по QR-коду", "")
-                            Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), Alignment.Center) { Qr(s.link) }
-                            Step("1", "Открой Telegram на другом устройстве")
-                            Step("2", "Настройки → Устройства → Подключить устройство")
-                            Step("3", "Наведи камеру на этот код")
-                            Wrong(error)
-                            Row(Modifier.padding(start = 16.dp, top = 12.dp)) { Chip(Icons.Rounded.Shield, "Прокси") { over = "proxy" } }
+                        Stage.PASSWORD -> {
+                            val hint = (now as? TdApi.AuthorizationStateWaitPassword)?.passwordHint.orEmpty()
+                            FieldPage(Picture.LOCK, "Пароль", "Ваш аккаунт дополнительно защищён облачным паролем.", "Введите пароль", hint, KeyboardType.Password, line, missing, error, { line = it }, ::next) {
+                                Text("Забыли пароль?", Modifier.align(Alignment.BottomStart).padding(bottom = 16.dp).height(56.dp).clickable(remember { MutableInteractionSource() }, null) { forgot = true }.padding(horizontal = 16.dp).wrapContentHeight(), style = words(15, c.link))
+                            }
                         }
-                    }
-                    Stage.EMAIL -> FieldPage(Icons.Rounded.AlternateEmail, "Добавь почту", "Telegram просит привязать её для входа", "Почта", "", KeyboardType.Email, busy, error) { run(TdApi.SetAuthenticationEmailAddress(it)) }
-                    Stage.EMAIL_CODE -> {
-                        val info = (now as? TdApi.AuthorizationStateWaitEmailCode)?.codeInfo
-                        CodePage(Icons.Rounded.AlternateEmail, "Проверь почту", "Код отправлен на ${info?.emailAddressPattern.orEmpty()}", info?.length ?: 0, busy, error, null) {
-                            run(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(it)))
+                        Stage.QR -> (now as? TdApi.AuthorizationStateWaitOtherDeviceConfirmation)?.let { s ->
+                            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 46.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                                Title("Вход по QR-коду", 16.dp)
+                                Text("Используйте другое устройство, чтобы отсканировать этот QR-код.", Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), style = words(14, c.gray, align = TextAlign.Center))
+                                Box(Modifier.padding(30.dp)) { Qr(s.link) }
+                            }
                         }
+                        Stage.EMAIL -> FieldPage(Picture.MAIL, "Укажите почту для входа", "Вы будете получать коды для входа в Telegram на адрес электронной почты, а не через SMS.", "Адрес электронной почты", "", KeyboardType.Email, line, missing, error, { line = it }, ::next)
+                        Stage.EMAIL_CODE -> {
+                            val to = (now as? TdApi.AuthorizationStateWaitEmailCode)?.codeInfo?.emailAddressPattern.orEmpty()
+                            CodePage(Picture.MAIL, "Проверьте почту", "Введите код, который пришёл на электронную почту $to.", typing.takeIf { !byLetters }, line, missing, busy, error, { line = it }, ::next, { error = null }) {}
+                        }
+                        Stage.NOBODY -> Notice("Аккаунта нет", "На этом номере нет Telegram. Создайте аккаунт в обычном приложении и вернитесь сюда.")
+                        Stage.UNKNOWN -> Notice("Не получилось", "Telegram просит шаг, которого здесь нет. Вернитесь назад и попробуйте войти по QR-коду.")
                     }
-                    Stage.NOBODY -> Page { Sign(Icons.Rounded.PersonOff); Words("Аккаунта нет", "На этом номере нет Telegram. Создай аккаунт в обычном приложении и вернись сюда") }
-                    Stage.UNKNOWN -> Page { Sign(Icons.Rounded.QuestionMark); Words("Не получилось", "Telegram просит шаг, которого здесь нет. Вернись назад и попробуй войти по QR-коду") }
                 }
+                AnimatedVisibility(pad, enter = expandVertically(tween(300), Alignment.Top), exit = shrinkVertically(tween(300), Alignment.Top)) {
+                    if (stage == Stage.PHONE || typing.length == 0) Keypad(phone::press, phone::erase) else Keypad({ if (!busy) typing.press(it) }) { if (!busy) typing.erase() }
+                }
+            }
+            if (sure > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = sure }.background(Color(0x40000000)).pointerInput(Unit) { detectTapGestures { asking = false } })
+            Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+                if (back != null) Corner(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", Modifier.padding(16.dp).graphicsLayer { alpha = 1 - sure }) { back() }
+                if (stage == Stage.PHONE) Corner(Icons.Rounded.MoreVert, "Другие параметры", Modifier.align(Alignment.TopEnd).padding(16.dp).graphicsLayer { alpha = 1 - sure }) { menu = true }
+                val low by animateDpAsState(if (pad) 240.dp else 14.dp, tween(300), label = "low")
+                if (sure > 0f) Sure(phone.shown, sure, Modifier.align(Alignment.BottomCenter).padding(bottom = low + 88.dp), { asking = false }, ::next)
+                Fab(stage in setOf(Stage.PHONE, Stage.PASSWORD, Stage.EMAIL) || byLetters, sure, busy || waiting != null && !keys, Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = low), ::next)
+                CornerMenu(menu, { menu = false }, Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp), listOf(
+                    Triple(Icons.Outlined.Shield, "Настройки прокси") { over = "proxy" },
+                    Triple(Icons.Rounded.QrCode2, "Вход по QR-коду") { first(TdApi.RequestQrCodeAuthentication(longArrayOf())) },
+                    Triple(Icons.Outlined.Key, "Ключи Telegram API") { keys = true },
+                ), proxyState())
             }
         }
         if (over.isNotEmpty()) Layer(onClosed = { over = "" }) { close ->
             if (over == "proxy") ProxyScreen(close) else CountryScreen(phone, close)
         }
     } }
+    if (keys) KeysDialog(paramsError, { keys = false; waiting = null }) { id, hash -> keys = false; td.setApi(id, hash) }
+    if (forgot) Ask("Забыли пароль?", "Сбросить облачный пароль можно в обычном Telegram: на экране пароля нажмите «Забыли пароль?». Потом войдите сюда с новым.", { forgot = false }) { Word("Понятно") { forgot = false } }
+    // Неверные код и пароль видно по полю, остальное показывается окошком
+    val shownInPlace = stage == Stage.PASSWORD && error == "Неверный пароль" || stage in setOf(Stage.CODE, Stage.EMAIL_CODE) && !byLetters
+    val text = error
+    if (text != null && !shownInPlace) Ask("Telegram", text, { error = null }) { Word("ОК") { error = null } }
 }
 
-/** Шаг входа: содержимое сверху, под ним широкая кнопка и, если нужны цифры, клавиатура. */
-@Composable
-private fun Page(
-    next: String? = null, busy: Boolean = false, quiet: Boolean = false, onNext: () -> Unit = {},
-    keypad: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp), content = content)
-        if (next != null) Box(Modifier.padding(bottom = 12.dp)) {
-            if (quiet) Tile(Icons.Rounded.Phone, next, Modifier.fillMaxWidth().padding(horizontal = 16.dp), onClick = onNext) else BigButton(next, true, busy, onNext)
-        }
-        keypad?.invoke()
-    }
-}
-
-/** Крупный значок шага на медленно вращающейся фигуре. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun Sign(icon: ImageVector) {
-    val c = MaterialTheme.colorScheme
-    val grow = remember { Animatable(0.5f) }
-    LaunchedEffect(Unit) { grow.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)) }
-    val turn = rememberInfiniteTransition(label = "sign").animateFloat(0f, 360f, infiniteRepeatable(tween(24_000, easing = LinearEasing)), label = "turn")
-    Box(Modifier.padding(start = 20.dp, top = 8.dp, bottom = 20.dp).graphicsLayer { scaleX = grow.value; scaleY = grow.value }.size(96.dp), Alignment.Center) {
-        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = turn.value }.clip(MaterialShapes.Cookie9Sided.toShape()).background(c.primary))
-        Icon(icon, null, Modifier.size(44.dp), c.onPrimary)
-    }
+private fun lengthOf(type: TdApi.AuthenticationCodeType) = when (type) {
+    is TdApi.AuthenticationCodeTypeTelegramMessage -> type.length
+    is TdApi.AuthenticationCodeTypeSms -> type.length
+    is TdApi.AuthenticationCodeTypeCall -> type.length
+    is TdApi.AuthenticationCodeTypeMissedCall -> type.length
+    is TdApi.AuthenticationCodeTypeFragment -> type.length
+    else -> 0
 }
 
 @Composable
-private fun Words(title: String, text: String) {
-    Text(title, Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.displaySmall)
-    if (text.isNotEmpty()) Text(text, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun proxyState(): String? {
+    val now by LocalTd.current.connection.collectAsState()
+    return if (now is TdApi.ConnectionStateConnectingToProxy) "Подключение…" else null
 }
 
-@Composable
-private fun Wrong(text: String?) {
-    Box(Modifier.fillMaxWidth().animateContentSize()) {
-        if (text != null) Text(text, Modifier.padding(horizontal = 20.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
-    }
-}
-
-/** Залитое поле с подписью внутри. Активное обводится. */
-@Composable
-private fun Frame(label: String, focused: Boolean, wrong: Boolean, modifier: Modifier = Modifier, shape: Shape = card(26), content: @Composable RowScope.() -> Unit) {
-    val c = MaterialTheme.colorScheme
-    val line by animateColorAsState(if (wrong) c.error else if (focused) c.primary else c.primary.copy(alpha = 0f), label = "frame")
-    Column(modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(shape).background(c.surfaceContainerHigh).border(2.dp, line, shape).padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (wrong) c.error else if (focused) c.primary else c.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically, content = content)
-    }
-}
-
-/** Небольшая кнопка с иконкой: другие способы войти и настройки связи. */
-@Composable
-private fun Chip(icon: ImageVector, text: String, onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    Row(Modifier.bouncy(CircleShape, onClick = onClick).background(c.secondaryContainer).height(44.dp).padding(start = 14.dp, end = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(20.dp), c.onSecondaryContainer)
-        Text(text, color = c.onSecondaryContainer, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+/** Цифры кода. Последняя сразу отправляет его. */
+private class CodeInput(val length: Int) {
+    var value by mutableStateOf("")
+    var onFull: (String) -> Unit = {}
+    fun press(d: Char) { type(value + d) }
+    fun erase() { value = value.dropLast(1) }
+    fun type(text: String) {
+        val digits = text.filter { it.isDigit() }.take(length)
+        if (digits == value) return
+        value = digits
+        if (digits.length == length) onFull(digits)
     }
 }
 
@@ -366,7 +383,7 @@ private class PhoneInput(context: Context) {
     }
 
     /** Номер целиком, с кодом страны. */
-    private fun whole(digits: String) {
+    fun whole(digits: String) {
         val (c, rest) = phones.split(digits) ?: run { code = end(digits.take(3)); country = null; return }
         country = c; code = end(c.code); number = end(rest); toNumber++
     }
@@ -378,60 +395,23 @@ private class PhoneInput(context: Context) {
         val (c, rest) = phones.split(digits) ?: return "+$digits"
         return "+${c.code} ${Phones.format(rest, c.mask)}"
     }
-}
 
-@Composable
-private fun PhonePage(phone: PhoneInput, busy: Boolean, error: String?, onCountry: () -> Unit, onQr: () -> Unit, onProxy: () -> Unit, onKeys: () -> Unit, onSubmit: (String) -> Unit) {
-    val c = MaterialTheme.colorScheme
-    val codeFocus = remember { FocusRequester() }
-    val numberFocus = remember { FocusRequester() }
-    var onCode by remember { mutableStateOf(false) }
-    var onNumber by remember { mutableStateOf(false) }
-    var missing by remember { mutableIntStateOf(0) }
-    LaunchedEffect(phone.toNumber) { runCatching { (if (phone.code.text.isEmpty()) codeFocus else numberFocus).requestFocus() } }
-    val shake = rememberShake(error, missing)
-    val full = "+${phone.code.text} ${Phones.format(phone.number.text, phone.country?.mask.orEmpty())}"
-    val submit: () -> Unit = { if (phone.code.text.isEmpty() || phone.number.text.length < 4) { missing++ } else onSubmit("+" + phone.code.text + phone.number.text) }
-    Page("Дальше", busy, onNext = submit, keypad = {
-        Keypad({ d -> if (onCode) phone.typeCode(phone.code.plus(d)) else phone.typeNumber(phone.number.plus(d)) }) { all ->
-            if (onCode) phone.typeCode(phone.code.minus(all))
-            else if (phone.number.text.isEmpty()) { runCatching { codeFocus.requestFocus() }; phone.typeCode(phone.code.minus(all)) }
-            else phone.typeNumber(phone.number.minus(all))
-        }
-    }) {
-        Words("Вход в Telegram", "Введи номер аккаунта, в котором лежит музыка")
-        Spacer(Modifier.height(20.dp))
-        val now = phone.country
-        GroupRow(0, 2, now?.name ?: if (phone.code.text.isEmpty()) "Выбери страну" else "Такого кода нет", "Страна", onClick = onCountry,
-            leading = { Box(Modifier.size(44.dp).clip(CircleShape).background(c.secondaryContainer), Alignment.Center) { Text(now?.flag ?: "?", style = MaterialTheme.typography.titleLarge, color = c.onSecondaryContainer) } },
-            trailing = { Icon(Icons.Rounded.ChevronRight, "Выбрать страну", Modifier.padding(end = 12.dp), c.onSurfaceVariant) })
-        Spacer(Modifier.height(3.dp))
-        val round = rounded(26)
-        Frame("Номер телефона", onCode || onNumber, error != null, Modifier.shaken(shake), RoundedCornerShape(minOf(round, 6.dp), minOf(round, 6.dp), round, round)) {
-            val style = MaterialTheme.typography.headlineSmall.copy(color = c.onSurface)
-            NoKeyboard {
-                Text("+", style = style)
-                BasicTextField(phone.code, phone::typeCode, Modifier.width(IntrinsicSize.Min).defaultMinSize(minWidth = 16.dp).focusRequester(codeFocus).onFocusChanged { onCode = it.isFocused }.semantics { contentDescription = "Код страны" },
-                    singleLine = true, textStyle = style, cursorBrush = SolidColor(c.primary))
-                Spacer(Modifier.width(10.dp))
-                val mask = now?.mask.orEmpty()
-                BasicTextField(phone.number, phone::typeNumber, Modifier.weight(1f).focusRequester(numberFocus).onFocusChanged { onNumber = it.isFocused }.semantics { contentDescription = "Номер $full" },
-                    singleLine = true, textStyle = style, cursorBrush = SolidColor(c.primary), visualTransformation = remember(mask, c) { PhoneLook(mask, c.onSurfaceVariant.copy(alpha = 0.4f)) },
-                    keyboardActions = KeyboardActions(onDone = { submit() }))
-            }
-        }
-        Wrong(error)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp), Arrangement.spacedBy(8.dp)) {
-            Chip(Icons.Rounded.QrCode2, "QR-код") { if (!busy) onQr() }
-            Chip(Icons.Rounded.Shield, "Прокси", onProxy)
-            Chip(Icons.Rounded.Key, "Ключи", onKeys)
-        }
+    var onCode by mutableStateOf(false) // курсор в коде страны
+    var toCode by mutableIntStateOf(0)
+    val full get() = "+${code.text}${number.text}"
+    val shown get() = "+${code.text} ${Phones.format(number.text, country?.mask.orEmpty())}"
+    val ready get() = code.text.isNotEmpty() && number.text.length >= 4
+
+    fun press(d: Char) { if (onCode) typeCode(code.plus(d)) else typeNumber(number.plus(d)) }
+    fun erase() {
+        if (onCode) typeCode(code.minus())
+        else if (number.text.isEmpty()) { toCode++; typeCode(code.minus()) }
+        else typeNumber(number.minus())
     }
 }
 
 private fun TextFieldValue.plus(d: Char) = TextFieldValue(text.replaceRange(selection.min, selection.max, d.toString()), TextRange(selection.min + 1))
-private fun TextFieldValue.minus(all: Boolean) = when {
-    all -> TextFieldValue()
+private fun TextFieldValue.minus() = when {
     !selection.collapsed -> TextFieldValue(text.removeRange(selection.min, selection.max), TextRange(selection.min))
     selection.start == 0 -> this
     else -> TextFieldValue(text.removeRange(selection.start - 1, selection.start), TextRange(selection.start - 1))
@@ -457,142 +437,236 @@ private fun NoKeyboard(content: @Composable () -> Unit) = CompositionLocalProvid
     InterceptPlatformTextInput({ _, _ -> awaitCancellation() }) { content() }
 }
 
-/** Клавиатура с цифрами, как на экране набора номера. onDelete(true): стереть всё. */
 @Composable
-private fun Keypad(onDigit: (Char) -> Unit, onDelete: (Boolean) -> Unit) {
-    val c = MaterialTheme.colorScheme
-    val haptic = LocalHapticFeedback.current
-    val shape = CircleShape
-    fun tick() = haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
-    @Composable
-    fun RowScope.Digit(d: Char) = Box(Modifier.weight(1f).bouncy(shape) { tick(); onDigit(d) }.background(c.surfaceContainer).height(52.dp), Alignment.Center) {
-        Text(d.toString(), style = MaterialTheme.typography.headlineSmall, color = c.onSurface)
-    }
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp), Arrangement.spacedBy(6.dp)) {
-        for (row in 0..2) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) { for (i in row * 3..row * 3 + 2) Digit('1' + i) }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
-            Spacer(Modifier.weight(1f))
-            Digit('0')
-            Box(Modifier.weight(1f).bouncy(shape, { tick(); onDelete(true) }) { tick(); onDelete(false) }.height(52.dp), Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.Backspace, "Стереть", tint = c.onSurface) }
+private fun PhonePage(phone: PhoneInput, missing: Int, onCountry: () -> Unit) {
+    val c = ink()
+    val codeFocus = remember { FocusRequester() }
+    val numberFocus = remember { FocusRequester() }
+    var onNumber by remember { mutableStateOf(false) }
+    LaunchedEffect(phone.toNumber) { runCatching { (if (phone.code.text.isEmpty()) codeFocus else numberFocus).requestFocus() } }
+    LaunchedEffect(phone.toCode) { if (phone.toCode > 0) runCatching { codeFocus.requestFocus() } }
+    val shake = rememberShake(missing)
+    val hint = rememberNumberHint(phone::whole)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(start = 18.dp, end = 18.dp, top = 46.dp), Arrangement.Center) {
+            Title("Номер телефона")
+            Text("Проверьте код страны и введите свой номер телефона.", Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 8.dp), style = words(14, c.gray, align = TextAlign.Center))
+            val now = phone.country
+            val name = now?.let { "${it.flag} ${it.name}" } ?: if (phone.code.text.isEmpty()) "" else "Некорректный код страны"
+            Frame("Страна", false, name.isNotEmpty(), false, Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 14.dp), quiet = true, onClick = onCountry) {
+                AnimatedContent(name, Modifier.weight(1f).padding(horizontal = 16.dp), transitionSpec = { (fadeIn(tween(150)) + slideInVertically { it / 3 }) togetherWith (fadeOut(tween(150)) + slideOutVertically { -it / 3 }) }, label = "country") {
+                    Text(it, Modifier.fillMaxWidth(), style = words(16, c.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Выбрать страну", Modifier.padding(end = 14.dp).size(24.dp), c.hint)
+            }
+            Frame("Номер телефона", phone.onCode || onNumber, true, false, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp).shaken(shake)) {
+                val style = words(16, c.text)
+                Spacer(Modifier.width(16.dp))
+                NoKeyboard {
+                    Text("+", style = style)
+                    BasicTextField(phone.code, phone::typeCode, Modifier.width(46.dp).padding(start = 1.dp).focusRequester(codeFocus).onFocusChanged { phone.onCode = it.isFocused }.semantics { contentDescription = "Код страны" },
+                        singleLine = true, textStyle = style, cursorBrush = SolidColor(c.active))
+                    Box(Modifier.padding(start = 4.dp, end = 12.dp).size(0.7.dp, 20.dp).background(c.field))
+                    val mask = now?.mask.orEmpty()
+                    BasicTextField(phone.number, phone::typeNumber, Modifier.weight(1f).focusRequester(numberFocus).onFocusChanged { onNumber = it.isFocused }.semantics { contentDescription = "Номер ${phone.shown}" },
+                        singleLine = true, textStyle = style, cursorBrush = SolidColor(c.active), visualTransformation = remember(mask, c.hint) { PhoneLook(mask, c.hint) })
+                }
+                if (hint != null) Icon(Icons.Outlined.Phone, "Номер из телефона", Modifier.padding(end = 8.dp).size(36.dp).clickable(remember { MutableInteractionSource() }, ripple(false, 18.dp), onClick = hint).padding(6.dp), c.hint)
+                else Spacer(Modifier.width(16.dp))
+            }
+            Spacer(Modifier.height(72.dp))
         }
     }
 }
 
-/** Код по клеточкам. Последняя цифра сразу отправляет его, а неверный код встряхивает поле и стирается. */
+/** Номера сим-карт предлагает сам Android (через сервисы Google). Без них кнопки нет. */
 @Composable
-private fun CodePage(icon: ImageVector, title: String, text: String, length: Int, busy: Boolean, error: String?, resend: (@Composable () -> Unit)?, onSubmit: (String) -> Unit) {
-    if (length !in 3..8) return FieldPage(icon, title, text, "Код", "", KeyboardType.Text, busy, error, onSubmit)
-    val c = MaterialTheme.colorScheme
-    var value by remember { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
-    val shake = rememberShake(error)
-    fun type(new: String) {
-        val digits = new.filter { it.isDigit() }.take(length)
-        if (digits != value && !busy) { value = digits; if (digits.length == length) onSubmit(digits) }
+private fun rememberNumberHint(onNumber: (String) -> Unit): (() -> Unit)? {
+    val context = LocalContext.current
+    val has = remember { runCatching { GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS }.getOrDefault(false) }
+    val picked = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        runCatching { Identity.getSignInClient(context).getPhoneNumberFromIntent(result.data) }.getOrNull()?.let { n -> onNumber(n.filter { it.isDigit() }) }
     }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    LaunchedEffect(error) { if (error != null) value = "" }
-    Page(keypad = { Keypad({ type(value + it) }) { all -> type(if (all) "" else value.dropLast(1)) } }) {
-        Sign(icon)
-        Words(title, text)
-        Spacer(Modifier.height(28.dp))
-        NoKeyboard {
-            BasicTextField(value, ::type, Modifier.focusRequester(focus).shaken(shake), singleLine = true, decorationBox = { _ ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(if (length > 6) 5.dp else 8.dp)) {
-                    repeat(length) { i ->
-                        val bad = error != null && value.isEmpty()
-                        val back by animateColorAsState(if (bad) c.errorContainer else if (i < value.length) c.primaryContainer else c.surfaceContainerHigh, label = "cell")
-                        val line by animateColorAsState(if (i == value.length && !bad) c.primary else c.primary.copy(alpha = 0f), label = "line")
-                        Box(Modifier.weight(1f).height(68.dp).clip(card(20)).background(back).border(2.dp, line, card(20)), Alignment.Center) {
-                            AnimatedContent(value.getOrNull(i), transitionSpec = { (scaleIn(spring(0.55f, 600f), 0.3f) + fadeIn()) togetherWith (scaleOut() + fadeOut()) }, label = "digit") { d ->
-                                Text(d?.toString().orEmpty(), style = MaterialTheme.typography.headlineMedium, color = c.onPrimaryContainer)
-                            }
-                        }
-                    }
-                }
-            })
+    if (!has) return null
+    return {
+        Identity.getSignInClient(context).getPhoneNumberHintIntent(GetPhoneNumberHintIntentRequest.builder().build())
+            .addOnSuccessListener { runCatching { picked.launch(IntentSenderRequest.Builder(it.intentSender).build()) } }
+    }
+}
+
+/** Слова между двойными звёздочками жирные. */
+private fun strong(text: String) = buildAnnotatedString {
+    text.split("**").forEachIndexed { i, part -> if (i % 2 == 1) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(part) } else append(part) }
+}
+
+@Composable
+private fun CodePage(
+    picture: Picture, title: String, text: String, code: CodeInput?, line: String, missing: Int, busy: Boolean, error: String?,
+    onLine: (String) -> Unit, onNext: () -> Unit, onSeen: () -> Unit, bottom: @Composable () -> Unit,
+) {
+    val c = ink()
+    val shake = rememberShake(error, missing)
+    val focus = remember { FocusRequester() }
+    var bad by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (code != null || !Demo.on) runCatching { focus.requestFocus() } }
+    LaunchedEffect(error) { if (error != null && code != null) { bad = true; delay(500); code.value = ""; delay(if (error == "Неверный код") 2000 else 7000); onSeen() }; bad = false }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        when (picture) {
+            Picture.LAPTOP -> { Box(Modifier.padding(top = 16.dp).height(86.dp).wrapContentHeight(Alignment.Top, true).offset(y = (-24).dp)) { Drawn(picture, 128.dp) }; Title(title, 18.dp) }
+            Picture.SMS -> { Drawn(picture, 64.dp, Modifier.padding(top = 16.dp)); Title(title, 18.dp) }
+            else -> { Drawn(picture, 120.dp); Title(title, 16.dp) }
         }
-        Wrong(error)
-        Box(Modifier.padding(start = 8.dp, top = 8.dp).heightIn(min = 48.dp), Alignment.CenterStart) {
-            if (busy) Text("Проверяю…", Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant) else resend?.invoke()
+        Text(strong(text), Modifier.padding(top = if (picture == Picture.MAIL) 8.dp else 17.dp).padding(horizontal = 12.dp), style = words(14, c.gray, align = TextAlign.Center))
+        if (code != null) Box(Modifier.padding(top = 32.dp).shaken(shake)) {
+            NoKeyboard {
+                BasicTextField(TextFieldValue(code.value, TextRange(code.value.length)), { if (!busy) code.type(it.text) }, Modifier.focusRequester(focus).semantics { contentDescription = "Код" }, singleLine = true, decorationBox = { _ ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(if (code.length > 7) 5.dp else 7.dp)) { repeat(code.length) { i -> Cell(code.value.getOrNull(i), i == code.value.length.coerceAtMost(code.length - 1), bad) } }
+                })
+            }
+        } else Field("Код", "", KeyboardType.Text, line, false, Modifier.padding(start = 16.dp, end = 16.dp, top = 32.dp).shaken(shake), focus, onNext, onLine)
+        Spacer(Modifier.height(24.dp))
+        // Под полем: ошибка или другой способ получить код
+        AnimatedContent(if (code != null) error else null, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(180)) }, label = "under") { e ->
+            if (e == null) bottom() else Text(if (e == "Неверный код") "Неверный код. Попробуйте ещё раз." else e, Modifier.padding(vertical = 8.dp), style = words(15, c.error, align = TextAlign.Center))
         }
     }
 }
 
 /** Шаг с одним полем и обычной клавиатурой. */
 @Composable
-private fun FieldPage(icon: ImageVector, title: String, text: String, label: String, hint: String, type: KeyboardType, busy: Boolean, error: String?, onSubmit: (String) -> Unit) {
-    var value by remember { mutableStateOf("") }
-    var missing by remember { mutableIntStateOf(0) }
+private fun FieldPage(
+    picture: Picture, title: String, text: String, label: String, hint: String, type: KeyboardType, value: String, missing: Int, error: String?,
+    onChange: (String) -> Unit, onNext: () -> Unit, extra: @Composable BoxScope.() -> Unit = {},
+) {
+    val c = ink()
     val focus = remember { FocusRequester() }
     val shake = rememberShake(error, missing)
     LaunchedEffect(Unit) { if (!Demo.on) { delay(300); runCatching { focus.requestFocus() } } }
-    val submit: () -> Unit = { if (value.isBlank()) { missing++ } else if (!busy) onSubmit(if (type == KeyboardType.Password) value else value.trim()) }
-    Page("Дальше", busy, onNext = submit) {
-        Sign(icon)
-        Words(title, text)
-        Spacer(Modifier.height(24.dp))
-        Line(value, label, hint, type, error != null, Modifier.shaken(shake), focus, submit) { value = it }
-        Wrong(error)
+    Box(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 30.dp, bottom = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Drawn(picture, 120.dp)
+            Title(title, 16.dp)
+            Text(text, Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), style = words(14, c.gray, align = TextAlign.Center))
+            Field(label, hint, type, value, error != null, Modifier.padding(start = 16.dp, end = 16.dp, top = 32.dp).shaken(shake), focus, onNext, onChange)
+        }
+        extra()
     }
 }
 
 @Composable
-private fun Line(value: String, label: String, hint: String, type: KeyboardType, wrong: Boolean, modifier: Modifier = Modifier, focus: FocusRequester = remember { FocusRequester() }, onDone: (() -> Unit)? = null, onChange: (String) -> Unit) {
-    val c = MaterialTheme.colorScheme
+private fun Field(label: String, hint: String, type: KeyboardType, value: String, wrong: Boolean, modifier: Modifier, focus: FocusRequester = remember { FocusRequester() }, onDone: (() -> Unit)?, onChange: (String) -> Unit) {
+    val c = ink()
     var focused by remember { mutableStateOf(false) }
-    var open by remember { mutableStateOf(false) }
-    val secret = type == KeyboardType.Password
-    Frame(label, focused, wrong, modifier) {
-        Box(Modifier.weight(1f), Alignment.CenterStart) {
-            if (value.isEmpty() && hint.isNotEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Frame(label, focused, focused || value.isNotEmpty() || hint.isNotEmpty(), wrong, modifier) {
+        Box(Modifier.weight(1f).padding(horizontal = 16.dp), Alignment.CenterStart) {
+            if (value.isEmpty() && hint.isNotEmpty()) Text(hint, style = words(17, c.hint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(value, onChange, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label }, singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.onSurface), cursorBrush = SolidColor(c.primary),
-                visualTransformation = if (secret && !open) PasswordVisualTransformation() else VisualTransformation.None,
+                textStyle = words(17, c.text), cursorBrush = SolidColor(c.active),
+                visualTransformation = if (type == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(keyboardType = type, imeAction = if (onDone != null) ImeAction.Done else ImeAction.Next),
                 keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }))
         }
-        if (secret) IconButton({ open = !open }) { Icon(if (open) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (open) "Скрыть" else "Показать", tint = c.onSurfaceVariant) }
     }
+}
+
+@Composable
+private fun Notice(title: String, text: String) = Column(Modifier.fillMaxSize().padding(horizontal = 18.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+    Title(title)
+    Text(text, Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp), style = words(14, ink().gray, align = TextAlign.Center))
 }
 
 /** Другой способ получить код. Telegram разрешает его не сразу. */
 @Composable
 private fun Resend(info: TdApi.AuthenticationCodeInfo, onClick: () -> Unit) {
+    val c = ink()
     var left by remember(info) { mutableIntStateOf(info.timeout) }
     LaunchedEffect(info) { while (left > 0) { delay(1000); left-- } }
-    val how = when (info.nextType) {
-        is TdApi.AuthenticationCodeTypeSms -> "Прислать код в SMS"
-        is TdApi.AuthenticationCodeTypeCall, is TdApi.AuthenticationCodeTypeMissedCall, is TdApi.AuthenticationCodeTypeFlashCall -> "Получить код звонком"
-        else -> "Получить код другим способом"
+    val (soon, now) = when (info.nextType) {
+        is TdApi.AuthenticationCodeTypeSms -> "Вы сможете запросить SMS через" to "Отправить код через SMS"
+        is TdApi.AuthenticationCodeTypeCall, is TdApi.AuthenticationCodeTypeMissedCall, is TdApi.AuthenticationCodeTypeFlashCall -> "Вы можете запросить звонок с кодом через" to "Получить код звонком"
+        else -> "Другой способ получить код появится через" to "Получить код другим способом"
     }
-    if (left <= 0) TextButton(onClick) { Text(how) }
-    else Text("$how можно через ${left / 60}:${(left % 60).toString().padStart(2, '0')}", Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val space = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 16.dp)
+    if (left <= 0) Text(now, Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).then(space), style = words(15, c.link, align = TextAlign.Center))
+    else Text("$soon ${left / 60}:${(left % 60).toString().padStart(2, '0')}", space, style = words(15, c.gray, align = TextAlign.Center))
 }
 
-/** Список стран с поиском по названию и коду. */
+/** Список стран: поиск открывается лупой прямо в шапке, справа ползунок с буквами. */
 @Composable
 private fun CountryScreen(phone: PhoneInput, close: () -> Unit) {
+    val c = ink()
+    var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val sorted = remember { Collator.getInstance(Locale("ru")).let { by -> phone.phones.all.sortedWith { a, b -> by.compare(a.name, b.name) } } }
-    val words = query.trim().removePrefix("+")
-    val shown = remember(words) { if (words.isEmpty()) sorted else sorted.filter { it.name.contains(words, true) || it.code.startsWith(words) || it.iso.equals(words, true) } }
-    val c = MaterialTheme.colorScheme
+    val asked = query.trim().removePrefix("+")
+    val shown = remember(asked) { if (asked.isEmpty()) sorted else sorted.filter { it.name.contains(asked, true) || it.code.startsWith(asked) || it.iso.equals(asked, true) } }
+    BackHandler(searching) { searching = false; query = "" }
+    LaunchedEffect(asked) { list.scrollToItem(0) }
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-        Header("Страна", close)
-        SearchField(query, "Название или код", Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { query = it }
-        LazyColumn(Modifier.fillMaxSize()) {
-            itemsIndexed(shown, { _, it -> it.iso }) { i, country ->
-                val letter = country.name.first()
-                if (words.isEmpty() && (i == 0 || shown[i - 1].name.first() != letter)) Text(letter.toString(), Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = c.primary)
-                Row(Modifier.fillMaxWidth().clickable { phone.choose(country); close() }.padding(horizontal = 20.dp, vertical = 13.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                    Text(country.flag, style = MaterialTheme.typography.titleLarge)
-                    Text(country.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    Text("+${country.code}", style = MaterialTheme.typography.bodyLarge, color = c.primary)
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ if (searching) { searching = false; query = "" } else close() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", tint = c.text) }
+            if (searching) {
+                LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                Box(Modifier.weight(1f).padding(start = 20.dp), Alignment.CenterStart) {
+                    if (query.isEmpty()) Text("Поиск", style = words(18, c.hint))
+                    BasicTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Поиск" }, singleLine = true, textStyle = words(18, c.text), cursorBrush = SolidColor(c.text))
                 }
+                if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, "Очистить", tint = c.text) }
+            } else {
+                Text("Выберите страну", Modifier.weight(1f).padding(start = 20.dp), style = words(20, c.text, true))
+                IconButton({ searching = true }) { Icon(Icons.Rounded.Search, "Поиск", tint = c.text) }
             }
         }
-        if (shown.isEmpty()) Text("Ничего не нашлось", Modifier.padding(20.dp), color = c.onSurfaceVariant)
+        Box(Modifier.weight(1f)) {
+            LazyColumn(Modifier.fillMaxSize(), list) {
+                itemsIndexed(shown, { _, it -> it.iso }) { i, country ->
+                    if (asked.isEmpty() && i > 0 && shown[i - 1].name.first() != country.name.first()) Box(Modifier.padding(24.dp, 8.dp).fillMaxWidth().height(0.7.dp).background(c.field.copy(alpha = 0.5f)))
+                    Row(Modifier.fillMaxWidth().clickable { phone.choose(country); close() }.height(50.dp).padding(start = 21.dp, end = 21.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                        Text("${country.flag} ${country.name}", Modifier.weight(1f), style = words(16, c.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("+${country.code}", style = words(16, c.active))
+                    }
+                }
+            }
+            if (shown.isEmpty()) Text("Ничего не найдено", Modifier.align(Alignment.Center), style = words(16, c.hint))
+            else if (asked.isEmpty()) Letters(Modifier.align(Alignment.CenterEnd), {
+                val info = list.layoutInfo
+                val last = (info.totalItemsCount - info.visibleItemsInfo.size).coerceAtLeast(1)
+                list.firstVisibleItemIndex.toFloat() / last
+            }, { shown.getOrNull(list.firstVisibleItemIndex)?.name?.take(1).orEmpty() }) { to ->
+                scope.launch { list.scrollToItem((to * (shown.size - list.layoutInfo.visibleItemsInfo.size)).toInt().coerceIn(0, shown.size - 1)) }
+            }
+        }
+    }
+}
+
+/** Свои ключи Telegram: окошко поверх входа. */
+@Composable
+private fun KeysDialog(error: String?, onClose: () -> Unit, onSave: (Int, String) -> Unit) {
+    val context = LocalContext.current
+    val current = LocalTd.current.accountId
+    val accounts by Accounts.list.collectAsState()
+    val own = accounts.find { it.id == current }
+    var id by remember { mutableStateOf(own?.apiId?.takeIf { it > 0 }?.toString().orEmpty()) }
+    var hash by remember { mutableStateOf(own?.apiHash.orEmpty()) }
+    var missing by remember { mutableIntStateOf(0) }
+    val okId = id.trim().toIntOrNull()?.takeIf { it > 1 }
+    val okHash = hash.trim().lowercase().takeIf { it.matches(Regex("[0-9a-f]{32}")) }
+    val save: () -> Unit = { if (okId != null && okHash != null) onSave(okId, okHash) else { missing++ } }
+    val shake = rememberShake(missing)
+    Ask("Ключи Telegram API", "Для входа нужны свои api_id и api_hash. Создайте приложение на my.telegram.org и вставьте оба значения сюда. Они хранятся только на этом устройстве.", onClose, {
+        Column(Modifier.padding(horizontal = 24.dp).shaken(shake), Arrangement.spacedBy(12.dp)) {
+            Field("api_id", "", KeyboardType.Number, id, missing > 0 && okId == null, Modifier, onDone = null) { id = it }
+            Field("api_hash", "", KeyboardType.Ascii, hash, missing > 0 && okHash == null, Modifier, onDone = save) { hash = it }
+        }
+        if (error != null) Text(error, Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp), style = words(14, ink().error))
+    }) {
+        Word("Получить") { context.openLink("https://my.telegram.org/apps") }
+        Spacer(Modifier.weight(1f))
+        Word("Отмена", onClick = onClose)
+        Word("Сохранить", onClick = save)
     }
 }
 
@@ -646,51 +720,9 @@ fun ConnectionLine(modifier: Modifier = Modifier) {
     Text(text, modifier, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-@Composable
-private fun ApiKeys(error: String?, onSave: (Int, String) -> Unit) {
-    val context = LocalContext.current
-    val current = LocalTd.current.accountId
-    val accounts by Accounts.list.collectAsState()
-    val own = accounts.find { it.id == current }
-    var id by remember { mutableStateOf(own?.apiId?.takeIf { it > 0 }?.toString().orEmpty()) }
-    var hash by remember { mutableStateOf(own?.apiHash.orEmpty()) }
-    var missing by remember { mutableIntStateOf(0) }
-    val okId = id.trim().toIntOrNull()?.takeIf { it > 1 }
-    val okHash = hash.trim().lowercase().takeIf { it.matches(Regex("[0-9a-f]{32}")) }
-    val save: () -> Unit = { if (okId != null && okHash != null) onSave(okId, okHash) else { missing++ } }
-    val shake = rememberShake(error, missing)
-    val others = accounts.filter { it.id != current && it.hasApi }.distinctBy { it.apiId }
-    Page("Сохранить", onNext = save) {
-        Words("Ключи Telegram", "С ними прога ходит в Telegram от твоего имени. Вписать нужно один раз, хранятся только на этом телефоне")
-        Spacer(Modifier.height(20.dp))
-        Column(Modifier.shaken(shake), Arrangement.spacedBy(8.dp)) {
-            Line(id, "api_id", "Только цифры", KeyboardType.Number, missing > 0 && okId == null) { id = it }
-            Line(hash, "api_hash", "32 символа: цифры и буквы a–f", KeyboardType.Ascii, missing > 0 && okHash == null, onDone = save) { hash = it }
-        }
-        Wrong(error)
-        Spacer(Modifier.height(16.dp))
-        others.forEachIndexed { i, other ->
-            GroupRow(i, others.size + 1, "Взять как у «${other.label}»", "api_id ${other.apiId}", onClick = { id = other.apiId.toString(); hash = other.apiHash }, leading = { Badge(Icons.Rounded.Key) })
-        }
-        GroupRow(others.size, others.size + 1, "Где взять ключи", "Откроется my.telegram.org", onClick = { context.openLink("https://my.telegram.org/apps") }, leading = { Badge(Icons.Rounded.QuestionMark) })
-    }
-}
-
 /** Цифра в кружке. */
 @Composable
 internal fun Bubble(text: String) {
     val c = MaterialTheme.colorScheme
     Box(Modifier.size(32.dp).clip(CircleShape).background(c.primaryContainer), Alignment.Center) { Text(text, color = c.onPrimaryContainer, style = MaterialTheme.typography.titleSmall) }
-}
-
-@Composable
-private fun Qr(link: String) {
-    val image = remember(link) {
-        val m = QRCodeWriter().encode(link, BarcodeFormat.QR_CODE, 0, 0)
-        val pixels = IntArray(m.width * m.height) { if (m[it % m.width, it / m.width]) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }
-        android.graphics.Bitmap.createBitmap(pixels, m.width, m.height, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
-    }
-    Box(Modifier.clip(RoundedCornerShape(36.dp)).background(Color.White).padding(14.dp)) {
-        Image(image, "QR-код для входа", Modifier.size(252.dp), filterQuality = FilterQuality.None)
-    }
 }
