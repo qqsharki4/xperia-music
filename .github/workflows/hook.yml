@@ -25,7 +25,7 @@ jobs:
           git fetch -q --depth 1 https://github.com/LSPosed/LSPlant.git "$LSPLANT"
           git checkout -q FETCH_HEAD
           git submodule update -q --init --recursive --depth 1
-          mkdir xdl && cp test/src/main/jni/xdl.[ch] xdl/ && cp -r test/src/main/jni/external/xDL/xdl/src/main/cpp xdl/src
+          mkdir -p xdl/external && cp test/src/main/jni/xdl.[ch] xdl/ && cp -r test/src/main/jni/external/xDL xdl/external/
           rm -rf test && cp -r ../music/hook test
           sed -n 1,80p settings.gradle.kts; ls lsplant/src/main/jni/external/*
       - name: Build
