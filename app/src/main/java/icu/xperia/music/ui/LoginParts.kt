@@ -72,6 +72,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -400,18 +401,19 @@ internal fun Qr(link: String) {
                 fun r(dx: Int, dy: Int) = if (on(x + dx, y) || on(x, y + dy)) CornerRadius.Zero else CornerRadius(0.5f)
                 addRoundRect(RoundRect(Rect(x.toFloat(), y.toFloat(), x + 1.02f, y + 1.02f), r(-1, -1), r(1, -1), r(1, 1), r(-1, 1)))
             }
+        } to Path().apply {
+            // Уголки: рамка, пустота и точка. EvenOdd вырезает середину
+            fillType = PathFillType.EvenOdd
             for ((x, y) in listOf(0 to 0, n - 7 to 0, 0 to n - 7)) {
-                fun ring(inset: Float, r: Float) = addRoundRect(RoundRect(Rect(x + inset, y + inset, x + 7 - inset, y + 7 - inset), CornerRadius(r)))
-                val outer = Path().apply { addRoundRect(RoundRect(Rect(x.toFloat(), y.toFloat(), x + 7f, y + 7f), CornerRadius(1.75f))) }
-                val inner = Path().apply { addRoundRect(RoundRect(Rect(x + 1f, y + 1f, x + 6f, y + 6f), CornerRadius(1.3f))) }
-                addPath(Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, outer, inner))
-                ring(2f, 0.94f)
+                fun square(inset: Float, r: Float) = addRoundRect(RoundRect(Rect(x + inset, y + inset, x + 7 - inset, y + 7 - inset), CornerRadius(r)))
+                square(0f, 1.75f); square(1f, 1.3f); square(2f, 0.94f)
             }
         }
     }
-    val (n, path) = shape
+    val (dots, corners) = shape
+    val (n, path) = dots
     Box(Modifier.size(280.dp).background(Color.White, RoundedCornerShape(14.dp)).semantics { contentDescription = "QR-код для входа" }, Alignment.Center) {
-        Canvas(Modifier.fillMaxSize().padding(9.dp)) { scale(size.width / n, Offset.Zero) { drawPath(path, Color.Black) } }
+        Canvas(Modifier.fillMaxSize().padding(9.dp)) { scale(size.width / n, Offset.Zero) { drawPath(path, Color.Black); drawPath(corners, Color.Black) } }
         Box(Modifier.size(52.dp).background(Color.Black, CircleShape), Alignment.Center) { Icon(Icons.Rounded.MusicNote, null, Modifier.size(30.dp), Color.White) }
     }
 }
