@@ -101,6 +101,7 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.google.zxing.qrcode.encoder.Encoder
@@ -298,13 +299,13 @@ internal fun Sure(number: String, shown: Float, modifier: Modifier, onEdit: () -
 /** Кнопка-слово. */
 @Composable
 internal fun Word(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    Text(text, modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), style = words(16, ink().active, true), maxLines = 1, softWrap = false)
+    Text(text, modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), style = words(16, ink().active, true), maxLines = 1, softWrap = false)
 
 /** Окошко с заголовком, текстом и кнопками. */
 @Composable
-internal fun Ask(title: String, text: String, onClose: () -> Unit, content: @Composable () -> Unit = {}, buttons: @Composable RowScope.() -> Unit) = Dialog(onClose) {
+internal fun Ask(title: String, text: String, onClose: () -> Unit, content: @Composable () -> Unit = {}, buttons: @Composable RowScope.() -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
     val c = ink()
-    Column(Modifier.fillMaxWidth().background(c.popup, RoundedCornerShape(20.dp)).padding(top = 20.dp, bottom = 10.dp)) {
+    Column(Modifier.padding(horizontal = 24.dp).widthIn(max = 420.dp).fillMaxWidth().background(c.popup, RoundedCornerShape(20.dp)).padding(top = 20.dp, bottom = 10.dp)) {
         Text(title, Modifier.padding(horizontal = 24.dp), style = words(20, c.text, true))
         Text(text, Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 8.dp), style = words(16, c.text))
         content()

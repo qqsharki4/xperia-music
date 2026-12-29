@@ -43,7 +43,7 @@ press 'content-desc="Другие параметры' 2_phone; shot 2_menu; pres
 grep -q 'Без прокси' out/3_proxy.xml || fail "нет экрана прокси"
 adb shell input keyevent BACK; sleep 2; press 'content-desc="Выбрать страну' 2_phone; shot 4_list; press 'content-desc="Поиск' 4_list; adb shell input text 998; sleep 2; shot 4_country
 grep -q 'Узбекистан' out/4_country.xml || fail "нет страны по коду"
-press 'text="Узбекистан' 4_country; sleep 1; shot 5_number
+press 'text="[^"]*Узбекистан' 4_country; sleep 1; shot 5_number
 for k in 9 0 1; do press "text=\"$k" 5_number; done
 adb shell input text 234567; sleep 1; shot 6_number
 grep -q '+998 90 123 45 67' out/6_number.xml || fail "номер набрался неправильно"
