@@ -8,7 +8,7 @@ concurrency: { group: apk, cancel-in-progress: true }
 permissions: { contents: read, actions: read }
 env:
   TD_TAG: tdlib-1.8.73
-  HOOK_TAG: hook-1
+  HOOK_TAG: hook-2
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -99,6 +99,7 @@ jobs:
           gh release download "$HOOK_TAG" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/xh"
           (cd "$RUNNER_TEMP/xh" && sha256sum -c xhook.tar.gz.sha256)
           tar xzf "$RUNNER_TEMP/xh/xhook.tar.gz" -C app/libs-xhook
+      - run: pip install --break-system-packages pillow
       - name: Build for x86_64
         run: HOOK_TEST=1 ./gradlew :app:assembleRelease
       - name: KVM

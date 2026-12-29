@@ -7,8 +7,9 @@ shot() { adb exec-out screencap -p > "out/$1.png"; adb shell uiautomator dump /s
 launch() { adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep "$1"; adb shell pidof $P >/dev/null || fail "процесс умер"; adb shell "test -e $D/files/crash.txt" && fail "crash.txt"; }
 own() { adb shell "chown -R $U:$U $D/shared_prefs $D/files $D/databases; restorecon -RF $D"; }
 screen() { adb shell am force-stop $P; adb shell "echo '$1' > $D/files/demo_screen.txt"; own; }
-has() { grep -q "$1" "out/$2.xml" || fail "на экране $2 нет «$1»"; }
-press() { read -r a b c d <<< "$(grep -oP "$1\".*?bounds=\"\K[^\"]+" "out/$2.xml" | head -1 | tr '][,' '   ')"; [ -n "${d:-}" ] || fail "нет «$1»"; adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 2; }
+BAD=0; miss() { echo "SMOKE MISS: $1"; BAD=1; } # не останавливает проверку, чтобы за раз увидеть все ошибки
+has() { grep -q "$1" "out/$2.xml" || miss "на экране $2 нет «$1»"; }
+press() { read -r a b c d <<< "$(grep -oP "$1\".*?bounds=\"\K[^\"]+" "out/$2.xml" | head -1 | tr '][,' '   ')"; [ -n "${d:-}" ] || { miss "нет «$1»"; return; }; adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 2; }
 
 adb root >/dev/null; sleep 3; adb wait-for-device
 adb shell wm size 1080x2340; adb shell wm density 420
@@ -29,7 +30,7 @@ adb push tests/hook_plugin.py $D/files/plugins/probe.py >/dev/null; adb push plu
 
 plugins probe; screen 0; launch 14; shot 1_home
 adb shell cat $D/files/plugins/probe/settings.json > out/probe.json
-python3 - <<'X' || fail "перехват"
+python3 - <<'X' || miss "перехват"
 import json
 checks = json.load(open("out/probe.json"))["checks"]
 for k, v in checks.items(): print("HOOK", k, v)
@@ -38,7 +39,7 @@ X
 has 'Карточка плагина 0' 1_home; has 'Поверх всего' 1_home
 press 'text="Нажми' 1_home; shot 2_tapped; has 'Карточка плагина 1' 2_tapped
 adb shell input swipe 400 1700 400 1700 900; sleep 2; shot 3_menu; has 'Пункт плагина' 3_menu; press 'text="Пункт плагина' 3_menu; sleep 1
-adb shell cat $D/files/plugins/probe/settings.json | grep -q '"picked"' || fail "пункт меню не дошёл до плагина"
+adb shell cat $D/files/plugins/probe/settings.json | grep -q '"picked"' || miss "пункт меню не дошёл до плагина"
 press 'content-desc="Настройки' 1_home; shot 3_settings; has 'перехвачено' 3_settings
 screen layer:plugin/probe/page; launch 14; shot 4_page; has 'Свой экран' 4_page; has 'Обычная кнопка Android' 4_page
 
@@ -49,6 +50,7 @@ screen layer:plugin/vinyl/collection; launch 12; shot 7_collection
 # Дважды упали сразу после запуска: третий раз без плагинов
 printf 'import os\nfrom xmusic import Plugin\nclass Bad(Plugin):\n    id = "bad"\n    def on_load(self): os.abort()\n' > bad.py
 adb push bad.py $D/files/plugins/bad.py >/dev/null; plugins bad; screen 0
-for i in 1 2; do adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 9; adb shell pidof $P >/dev/null && fail "плагин должен был уронить приложение"; done
+for i in 1 2; do adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 9; adb shell pidof $P >/dev/null && miss "плагин должен был уронить приложение"; done
 launch 9; shot 8_safe; has 'Плагины отключены' 8_safe
+[ $BAD = 0 ] || fail "см. SMOKE MISS выше"
 adb logcat -d > out/logcat.txt; echo "SMOKE OK plugins"
