@@ -1,0 +1,84 @@
+name: Hook
+# Собирает библиотеку перехвата, проверяет её на разных Android и кладёт в релиз
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, hook]
+    paths: [hook/**, .github/workflows/hook.yml]
+permissions:
+  contents: write
+env:
+  LSPLANT: 40cb19489f4bc2fae19907d7f924d6f58869e0a1
+  TAG: hook-1
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: music }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - name: Sources
+        run: |
+          git init -q lsp && cd lsp
+          git fetch -q --depth 1 https://github.com/LSPosed/LSPlant.git "$LSPLANT"
+          git checkout -q FETCH_HEAD
+          git submodule update -q --init --recursive --depth 1
+          mkdir xdl && cp test/src/main/jni/xdl.[ch] xdl/ && cp -r test/src/main/jni/external/xDL/xdl/src/main/cpp xdl/src
+          rm -rf test && cp -r ../music/hook test
+          sed -n 1,80p settings.gradle.kts; ls lsplant/src/main/jni/external/*
+      - name: Build
+        run: |
+          cd lsp
+          sdkmanager=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          v=$(grep -oP '^ndk = "\K[^"]+' gradle/libs.versions.toml)
+          yes | $sdkmanager "ndk;$v" "cmake;3.31.6" >/dev/null
+          ./gradlew :test:assembleDebug :test:assembleDebugAndroidTest --stacktrace
+          mkdir -p ../out/lib && cd ../out
+          cp ../lsp/test/build/outputs/apk/debug/*.apk ../lsp/test/build/outputs/apk/androidTest/debug/*.apk .
+          unzip -q -o test-debug.apk 'lib/*' -d . && find lib -name '*.so' -exec ls -l {} +
+          tar czf xhook.tar.gz -C lib . && sha256sum xhook.tar.gz | tee xhook.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with: { name: hook, path: out }
+  test:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 28, target: default }
+          - { api: 31, target: google_apis }
+          - { api: 33, target: google_apis }
+          - { api: 34, target: google_apis }
+          - { api: 35, target: google_apis }
+          - { api: 36, target: google_apis }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: hook, path: out }
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            adb install out/test-debug.apk
+            adb install out/test-debug-androidTest.apk
+            adb shell am instrument -w icu.xperia.hooktest.test/androidx.test.runner.AndroidJUnitRunner | tee r.txt
+            adb logcat -d | grep -iE 'lsplant|xhook|DEBUG  |FATAL' | tail -60
+            grep -q '^OK' r.txt
+  release:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: hook, path: out }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create "$TAG" out/xhook.tar.gz out/xhook.tar.gz.sha256 -R "$GITHUB_REPOSITORY" --title "xhook (LSPlant)" --notes "LSPlant $LSPLANT, Dobby, xDL. Sources: hook/"
