@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
@@ -491,6 +492,8 @@ class WidgetArt(private val kind: WidgetKind, private val look: WidgetLook, priv
 
     private fun paint(size: Float, weight: Int, color: Color) = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
         typeface = font; fontVariationSettings = "'wght' $weight"; textSize = size; this.color = color.toArgb()
+        // Почти без фона текст лежит прямо на обоях: мягкая тень держит его читаемым на любых
+        if (look.alpha < 40 && kind != WidgetKind.Cover && look.layout == 0) setShadowLayer(3f, 0f, 0.5f, (if (color.luminance() > 0.5f) Color.Black else Color.White).copy(alpha = 0.55f).toArgb())
     }
 
     private fun layout(text: String, width: Float, size: Float, weight: Int, color: Color, lines: Int, align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL): StaticLayout =

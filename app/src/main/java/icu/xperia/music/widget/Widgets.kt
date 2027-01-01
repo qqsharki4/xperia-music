@@ -221,9 +221,16 @@ object Widgets {
             val data = gather(kind, look, patience)
             val colors = colors(look, data.cover)
             val sizes = sizes(id, kind)
-            val drawnNow = sizes.map { Drawn(it, WidgetArt(kind, look, data, colors, it.width, it.height, scale(sizes))) }
-            drawn[id] = drawnNow
-            show(id, drawnNow, data.fraction)
+            for (again in 2 downTo 0) {
+                val drawnNow = sizes.map { Drawn(it, WidgetArt(kind, look, data, colors, it.width, it.height, scale(sizes))) }
+                drawn[id] = drawnNow
+                try { show(id, drawnNow, data.fraction); break } catch (e: IllegalArgumentException) {
+                    // «exceeds maximum bitmap memory usage (used: N, max: M)»: предел считается от родного экрана, а он бывает меньше того, что видим мы
+                    if (again == 0 || "bitmap memory" !in e.message.orEmpty()) throw e
+                    val (used, max) = Regex("used: (\\d+), max: (\\d+)").find(e.message!!)?.destructured?.let { (u, m) -> u.toDouble() to m.toDouble() } ?: (2.0 to 1.0)
+                    shrink *= sqrt(max / used * 0.9).toFloat()
+                }
+            }
         }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else android.util.Log.w("Widgets", "Не нарисовался $id", it) }
     }
 
@@ -238,11 +245,14 @@ object Widgets {
         drawn.forEach { (id, list) -> if (list.any { it.art.bar != null }) runCatching { show(id, list, fraction) } }
     }
 
+    /** Во сколько раз мельче рисовать, если Android счёл картинки слишком тяжёлыми. */
+    @Volatile private var shrink = 1f
+
     /** Точек в одном dp. Android ограничивает вес картинок виджета полутора экранами, поэтому огромные рисуем чуть мельче. */
     private fun scale(sizes: List<SizeF>): Float {
         val m = App.instance.resources.displayMetrics
         val asked = sizes.sumOf { (it.width * it.height).toDouble() } * m.density * m.density
-        return m.density * sqrt((m.widthPixels * m.heightPixels * 1.1 / asked).coerceAtMost(1.0)).toFloat()
+        return m.density * sqrt((m.widthPixels * m.heightPixels * 1.1 / asked).coerceAtMost(1.0)).toFloat() * shrink
     }
 
     private fun show(id: Int, list: List<Drawn>, fraction: Float) {

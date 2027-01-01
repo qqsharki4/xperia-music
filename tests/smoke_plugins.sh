@@ -39,7 +39,7 @@ X
 has 'Карточка плагина 0' 1_home; has 'Поверх всего' 1_home
 press 'text="Нажми' 1_home; shot 2_tapped; has 'Карточка плагина 1' 2_tapped
 # Долгое нажатие на строку «Все треки»
-adb shell input swipe 540 1500 540 500 600; sleep 2; shot 2_scrolled
+adb shell input swipe 540 1500 540 500 600; sleep 1; adb shell input swipe 540 1400 540 700 600; sleep 2; shot 2_scrolled
 read -r a b c d <<< "$(grep -oP 'text="Синий понедельник · [^"]*".*?bounds="\K[^"]+' out/2_scrolled.xml | head -1 | tr '][,' '   ')"
 [ -n "${d:-}" ] && adb shell input swipe $a $b $a $b 900 || miss "нет строки трека"; sleep 2; shot 3_menu; has 'Пункт плагина' 3_menu; press 'text="Пункт плагина' 3_menu; sleep 1
 adb shell cat $D/files/plugins/probe/settings.json | grep -q '"picked"' || miss "пункт меню не дошёл до плагина"
