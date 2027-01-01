@@ -8,6 +8,7 @@ launch() { adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity
 
 adb root >/dev/null; sleep 3; adb wait-for-device
 adb shell wm size 1080x2340; adb shell wm density 420
+adb shell settings put global hide_error_dialogs 1 # зависший лаунчер эмулятора иначе закрывает экран окошком
 adb shell svc wifi disable; adb shell svc data disable
 adb install -r "$1" || fail "установка"
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
@@ -66,7 +67,7 @@ cat > /tmp/wav.py <<'X'
 import wave,math,struct
 w=wave.open('demo.wav','wb'); w.setparams((1,2,22050,0,'NONE','')); w.writeframes(b''.join(struct.pack('<h',int(6000*math.sin(i*0.06))) for i in range(22050*90)))
 X
-if [ $PART = widgets ]; then . tests/smoke_widgets.sh; adb logcat -d > out/logcat.txt; echo "SMOKE OK $PART"; exit 0; fi
+if [ $PART = widgets ] || [ $PART = move ]; then . tests/smoke_$PART.sh; adb logcat -d > out/logcat.txt; echo "SMOKE OK $PART"; exit 0; fi
 
 # Только плавность: коммит с [lag] в описании
 if [ -n "${LAG:-}" ]; then

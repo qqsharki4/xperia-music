@@ -13,6 +13,7 @@ press() { read -r a b c d <<< "$(grep -oP "$1\".*?bounds=\"\K[^\"]+" "out/$2.xml
 
 adb root >/dev/null; sleep 3; adb wait-for-device
 adb shell wm size 1080x2340; adb shell wm density 420
+adb shell settings put global hide_error_dialogs 1
 adb install -r "$1" || fail "установка"
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 launch 5; adb shell am force-stop $P

@@ -338,17 +338,18 @@ class WidgetArt(private val kind: WidgetKind, private val look: WidgetLook, priv
         val left = if (split) w * 0.5f - p else w - 2 * p
         var y = p
         if (!low || h > 84) y += text(name, p, y, left, 13f, 600, ink.second, 1)
-        y += text(st.total, p, y, left, if (low) 24f else 32f, 700, ink.text, 1)
+        y += text(st.total, p, y, left, fitted(st.total, left, if (low) 24f else 32f, 700), 700, ink.text, 1)
         if (!low && st.streak > 1) {
             val line = plural(st.streak, "день", "дня", "дней") + " подряд"
-            val wide = min(left, paint(12.5f, 600, ink.text).measureText(line) + 42)
+            val small = fitted(line, left - 44, 12.5f, 600)
+            val wide = min(left, paint(small * size, 600, ink.text).measureText(line) + 44)
             val chip = RectF(p, y + 6, p + wide, y + 36)
             canvas.drawRoundRect(chip, 15f, 15f, fill.apply { color = s.tertiaryContainer.toArgb() })
             glyph(Icons.Rounded.LocalFireDepartment, RectF(p + 6, y + 9, p + 30, y + 33), 18f, s.onTertiaryContainer)
-            text(line, p + 31, y + 12.5f, wide - 36, 12.5f, 600, s.onTertiaryContainer, 1)
+            text(line, p + 31, y + 21 - small * size * 0.64f, wide - 36, small, 600, s.onTertiaryContainer, 1)
             y += 36
         }
-        if (st.artist.isNotEmpty() && (split && h > 155 || !split && h > 300)) { text("Чаще всего ${st.artist}", p, y + 8, left, 12.5f, 500, ink.second, 1); y += 24 }
+        if (st.artist.isNotEmpty() && (split && h > 155 || !split && h > 300)) { text("Чаще всего ${st.artist}", p, y + 8, left, fitted("Чаще всего ${st.artist}", left, 12.5f, 500), 500, ink.second, 1); y += 24 }
         val area = if (split) RectF(w * 0.5f + 4, p, w - p, h - p) else RectF(p, y + 14, w - p, h - p)
         if (area.height() < 34) return
         val words = st.names.isNotEmpty() && area.height() > 70
@@ -393,7 +394,7 @@ class WidgetArt(private val kind: WidgetKind, private val look: WidgetLook, priv
             if (wide >= 120 && high < 90) { // значок слева, название справа
                 val side = min(high - 12, 44f)
                 mark(RectF(x + 10, b.centerY() - side / 2, x + 10 + side, b.centerY() + side / 2))
-                block(m.name, x + side + 18, b.top, wide - side - 28, high, 13.5f, 600, front, 2)
+                block(m.name, x + side + 18, b.top, wide - side - 26, high, m.name.split(" ").minOf { fitted(it, wide - side - 27, 13.5f, 600) }, 600, front, 2)
             } else if (high >= 74 && wide >= 56) {
                 val side = min(high - 40, wide - 16).coerceAtMost(72f)
                 val top = y + (high - side - 24) / 2
@@ -506,6 +507,12 @@ class WidgetArt(private val kind: WidgetKind, private val look: WidgetLook, priv
         val l = layout(text, width, size * this.size, weight, color, lines, align)
         l.at(x, y)
         return l.height.toFloat()
+    }
+
+    /** Размер шрифта, при котором строка влезет целиком. Меньше 65% от обычного не становится, дальше уж многоточие. */
+    private fun fitted(text: String, width: Float, size: Float, weight: Int): Float {
+        val now = paint(size * this.size, weight, Color.Black).measureText(text) + 1
+        return if (now <= width) size else size * (width / now).coerceAtLeast(0.65f)
     }
 
     private fun block(text: String, x: Float, y: Float, width: Float, height: Float, size: Float, weight: Int, color: Color, lines: Int) {
