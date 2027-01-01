@@ -16,6 +16,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        if (RestartActivity.here()) return
         installCrashLog()
         icu.xperia.music.data.Moving.finish()
         Prefs.init(this)
@@ -32,6 +33,7 @@ class App : Application() {
     /** Сменилась тема или размер шрифта: виджеты рисуем заново. */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (RestartActivity.here()) return
         icu.xperia.music.widget.Widgets.refresh()
     }
 

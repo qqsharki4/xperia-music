@@ -6,7 +6,7 @@ import android.net.Uri
 import icu.xperia.music.App
 import icu.xperia.music.AppIcon
 import icu.xperia.music.BuildConfig
-import icu.xperia.music.MainActivity
+import icu.xperia.music.RestartActivity
 import icu.xperia.music.player.PlaybackService
 import icu.xperia.music.player.Playback
 import icu.xperia.music.tg.Accounts
@@ -102,9 +102,7 @@ object Moving {
                 stage.value = Stage.Working("Перезапускаюсь")
                 withContext(Dispatchers.Main) { Playback.hush(); app.stopService(Intent(app, PlaybackService::class.java)) }
                 Accounts.sleep()
-                app.startActivity(Intent.makeRestartActivityTask(Intent(app, MainActivity::class.java).component))
-                delay(300)
-                Runtime.getRuntime().exit(0)
+                withContext(Dispatchers.Main) { RestartActivity.go(app) }
             } catch (e: Exception) {
                 ready.delete(); incoming.deleteRecursively()
                 stage.value = Stage.Failed(e.human())
