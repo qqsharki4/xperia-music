@@ -45,6 +45,9 @@ import icu.xperia.music.player.Playback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Прошлые подборки и музыка, из которой они собраны. */
+private var remembered: Pair<List<Track>, Map<BlockKind, List<Track>>> = emptyList<Track>() to emptyMap()
+
 /** Треки для включённых блоков. Историю читаем с диска, только если она кому-то нужна. */
 @Composable
 internal fun rememberBlockTracks(blocks: List<HomeBlock>, all: List<Track>, lists: List<Playlist>, luck: Int): Map<BlockKind, List<Track>> {
@@ -52,11 +55,13 @@ internal fun rememberBlockTracks(blocks: List<HomeBlock>, all: List<Track>, list
     val kinds = blocks.filter { it.on }.map { it.kind }.toSet()
     val liked = lists.find { it.id == Shelf.FAVORITES }?.tracks.orEmpty()
     // «Недавно добавлено» готово сразу, чтобы главная не прыгала при открытии
-    val pool by produceState(mapOf(BlockKind.Recent to all.take(12)), kinds, all, liked, luck, changes) {
+    // и при возвращении на вкладку всё стоит на своих местах, а не собирается заново
+    val pool by produceState(remembered.takeIf { it.first == all }?.second.orEmpty() + (BlockKind.Recent to all.take(12)), kinds, all, liked, luck, changes) {
         value = withContext(Dispatchers.IO) {
             val plays = if (kinds.any { it == BlockKind.Last || it == BlockKind.Often || it == BlockKind.Forgotten }) History.since(0) else emptyList()
             kinds.associateWith { HomeBlock.tracks(it, all, plays, liked, System.currentTimeMillis(), luck) }
         }
+        remembered = all to value
     }
     return pool
 }
@@ -65,7 +70,7 @@ internal fun rememberBlockTracks(blocks: List<HomeBlock>, all: List<Track>, list
 private class Piece(val key: String, val title: String, val text: String, val active: Boolean, val cover: @Composable (Shape, Modifier) -> Unit, val onClick: () -> Unit)
 
 @Composable
-internal fun BlockView(b: HomeBlock, all: List<Track>, origin: String, tracks: List<Track>, lists: List<Playlist>, who: Artists, reroll: () -> Unit) {
+internal fun BlockView(b: HomeBlock, all: List<Track>, origin: String, found: List<Track>?, lists: List<Playlist>, who: Artists, reroll: () -> Unit) {
     val open = LocalOpen.current
     val state by Playback.state.collectAsState()
     val playing = state.track?.uniqueId
@@ -79,6 +84,9 @@ internal fun BlockView(b: HomeBlock, all: List<Track>, origin: String, tracks: L
         }
         return
     }
+    val tracks = found.orEmpty()
+    // Ещё считается: место уже занято, чтобы список потом не дёрнулся
+    if (found == null && b.kind != BlockKind.Playlists && b.kind != BlockKind.Artists) return Spacer(Modifier.height(if (b.style == 1) 200.dp else 262.dp))
     val pieces = when (b.kind) {
         BlockKind.Playlists -> lists.map { p ->
             Piece("p${p.id}", p.name, plural(p.tracks.size, "трек", "трека", "треков"), false, { shape, m -> Mosaic(p.tracks, shape, m, p.id == Shelf.FAVORITES) }) { open("playlist/${p.id}") }

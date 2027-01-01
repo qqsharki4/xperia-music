@@ -17,6 +17,7 @@ class App : Application() {
         super.onCreate()
         instance = this
         installCrashLog()
+        icu.xperia.music.data.Moving.finish()
         Prefs.init(this)
         icu.xperia.music.ui.Look.init(this)
         History.init(this)

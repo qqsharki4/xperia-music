@@ -1,5 +1,7 @@
 package icu.xperia.music.tg
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.delay
 import android.os.Build
 import icu.xperia.music.App
 import icu.xperia.music.BuildConfig
@@ -38,9 +40,16 @@ class TdClient(val accountId: Int) {
     @Volatile private var removeOnClose = false
 
     fun start() {
-        if (BuildConfig.HOOK_TEST) return
+        if (BuildConfig.HOOK_TEST || Accounts.asleep || client != null) return
         runCatching { Client.execute(TdApi.SetLogVerbosityLevel(1)) }
         client = Client.create(::onUpdate, null, null)
+    }
+
+    /** Закрывает соединение. Вернётся, когда файлы больше никто не держит. */
+    suspend fun halt() {
+        if (client == null) return
+        client?.send(TdApi.Close(), null)
+        withTimeoutOrNull(30_000) { while (client != null) delay(50) } ?: throw TdException(0, "Telegram не закрылся, попробуй ещё раз")
     }
 
     private fun onUpdate(update: TdApi.Object) {

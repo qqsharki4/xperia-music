@@ -151,7 +151,7 @@ fun LibraryScreen() {
             if (all.isNotEmpty()) item(key = "search") { SearchField(filter, "Найти в моей музыке", Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { filter = it } }
             if (words.isNotEmpty()) item { Spacer(Modifier.height(12.dp)) }
             if (all.isNotEmpty() && words.isEmpty()) blocks.filter { it.on }.forEach { b ->
-                item(key = "block " + b.kind.id) { Box(Modifier.animateItem()) { BlockView(b, all, origin, pool[b.kind].orEmpty(), lists, who) { luck++ } } }
+                item(key = "block " + b.kind.id) { BlockView(b, all, origin, pool[b.kind], lists, who) { luck++ } }
             }
             if (all.isNotEmpty() && words.isEmpty()) item { Heading("Все треки") }
             if (all.isEmpty() && !loading && error == null) item {

@@ -62,6 +62,7 @@ import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MoveUp
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Visibility
@@ -296,11 +297,12 @@ fun LoginScreen(state: TdApi.AuthorizationState, close: (() -> Unit)? = null, on
                     Triple(Icons.Outlined.Shield, "Настройки прокси") { over = "proxy" },
                     Triple(Icons.Rounded.QrCode2, "Вход по QR-коду") { first(TdApi.RequestQrCodeAuthentication(longArrayOf())) },
                     Triple(Icons.Outlined.Key, "Ключи Telegram API") { keys = true },
+                ) + if (accounts.none { it.name.isNotEmpty() }) listOf(Triple(Icons.Rounded.MoveUp, "Перенести из файла") { over = "move" }) else emptyList(
                 ), proxyState())
             }
         }
         if (over.isNotEmpty()) Layer(onClosed = { over = "" }) { close ->
-            if (over == "proxy") ProxyScreen(close) else CountryScreen(phone, close)
+            if (over == "proxy") ProxyScreen(close) else if (over == "move") MoveScreen(false, close) else CountryScreen(phone, close)
         }
     } }
     if (keys) KeysDialog(paramsError, { keys = false; waiting = null }) { id, hash -> keys = false; td.setApi(id, hash) }

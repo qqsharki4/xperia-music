@@ -69,6 +69,20 @@ object Accounts {
         Prefs.activeAccount = id
     }
 
+    /** Соединения закрыты и сами не запускаются: данные переезжают. */
+    @Volatile var asleep = false
+
+    /** Закрывает все соединения и ждёт, пока Telegram допишет свои файлы. */
+    suspend fun sleep() {
+        asleep = true
+        clients.values.forEach { it.halt() }
+    }
+
+    fun wake() {
+        asleep = false
+        list.value.forEach { client(it.id).start() }
+    }
+
     /** Новый аккаунт, в который ещё входят. Приложение тем временем остаётся в прежнем. */
     val adding = MutableStateFlow<Int?>(null)
 

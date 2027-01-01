@@ -398,6 +398,9 @@ object Playback {
         }
     }
 
+    /** Ставит паузу, если плеер вообще успели создать. */
+    fun hush() { if (state.value.active || state.value.playing) player.pause() }
+
     fun stop() {
         player.stop()
         player.clearMediaItems()

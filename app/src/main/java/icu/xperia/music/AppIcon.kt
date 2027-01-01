@@ -49,6 +49,9 @@ enum class IconStyle(val label: String, private val back: Int, private val funne
 data class AppIcon(val shape: IconShape, val style: IconStyle) {
     val label get() = if (style == IconStyle.Plain) shape.label else "${shape.label}, ${style.label}"
 
+    /** Имя для файла переноса. */
+    val key get() = "${shape.name}/${style.name}"
+
     private fun component(context: Context) =
         ComponentName(context.packageName, "icu.xperia.music.Icon${shape.name}${if (style == IconStyle.Plain) "" else style.name}")
 
@@ -73,6 +76,8 @@ data class AppIcon(val shape: IconShape, val style: IconStyle) {
 
         /** Какая сейчас стоит. Помнит это сам Android, отдельной настройки нет. */
         val current by lazy { MutableStateFlow(all.lastOrNull { it.enabled(App.instance) } ?: default) }
+
+        fun find(key: String) = all.find { it.key == key }
 
         fun choose(context: Context, icon: AppIcon) {
             // Сначала включаем новую: без единого входа лаунчер убрал бы приложение совсем

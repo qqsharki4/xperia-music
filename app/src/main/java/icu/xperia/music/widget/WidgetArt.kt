@@ -176,8 +176,8 @@ class WidgetArt(private val kind: WidgetKind, private val look: WidgetLook, priv
     private fun column(p: Float) {
         val keys = 48f
         val line = if (look.progress > 0 && h > 220) 18f else 0f
-        val words = 42f * size
-        val side = min(w - 2 * p, h - 2 * p - keys - words - 16 - line)
+        val words = (if (h < 200) 22f else 42f) * size // в маленьком квадрате только название
+        val side = min(w - 2 * p, h - 2 * p - keys - words - 14 - line)
         if (side < 50) { // на обложку места нет
             titles(p, p, w - 2 * p, h - 2 * p - keys - 6, center = true)
         } else {

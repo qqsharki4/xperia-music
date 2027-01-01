@@ -10,6 +10,7 @@ import icu.xperia.music.tg.human
 import icu.xperia.music.MainActivity
 import icu.xperia.music.widget.WidgetScreen
 import icu.xperia.music.widget.WidgetsScreen
+import icu.xperia.music.data.Moving
 import icu.xperia.music.data.Shelf
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarDuration
@@ -116,6 +117,8 @@ fun Root() {
     CrashDialog()
     if (PluginHost.safe) SafeMode()
     CoverPalette()
+    val moving by Moving.stage.collectAsState()
+    if (moving != Moving.Stage.Idle) { MovingCover(moving); return }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val active by Accounts.active.collectAsState()
         // Смена аккаунта и шаги первого запуска перетекают друг в друга, а не перескакивают
@@ -315,6 +318,7 @@ private fun Home() {
                                     "history" -> HistoryScreen(close)
                                     "transfer" -> TransferScreen(close)
                                     "icon" -> IconScreen(close)
+                                    "move" -> MoveScreen(true, close)
                                     "home" -> HomeEditor(close)
                                     "widgets" -> WidgetsScreen(open, close)
                                     "widget" -> WidgetScreen(value.substringBefore('/'), value.substringAfter('/', "").toIntOrNull(), close)
