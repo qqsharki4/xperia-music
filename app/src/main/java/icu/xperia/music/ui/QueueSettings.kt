@@ -28,22 +28,22 @@ fun QueueSettings(onClose: () -> Unit) = ModalBottomSheet(onClose, sheetState = 
     val r by Prefs.queue.collectAsState()
     Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), Arrangement.spacedBy(20.dp)) {
         Text("Очередь", style = MaterialTheme.typography.titleLarge)
-        Choice("После «Играть следующим»", listOf("Вернуться", "Дальше от него", "Спрашивать"), r.after, when (r.after) {
+        Rule("После «Играть следующим»", listOf("Вернуться", "Дальше от него", "Спрашивать"), r.after, when (r.after) {
             QueueRules.ONWARD -> "Очередь перепрыгнет к этому треку и пойдёт дальше с того места, где он стоит"
             QueueRules.ASK -> "В меню трека будут оба варианта"
             else -> "Сыграет этот трек, а потом то, что и так шло дальше"
         }) { Prefs.setQueue(r.copy(after = it)) }
-        if (r.after != QueueRules.BACK) Choice("Перепрыгнутые треки", listOf("Пропустить", "Сыграть в конце"), if (r.later) 1 else 0,
+        if (r.after != QueueRules.BACK) Rule("Перепрыгнутые треки", listOf("Пропустить", "Сыграть в конце"), if (r.later) 1 else 0,
             if (r.later) "Встанут в самый конец очереди" else "Останутся выше, будто уже сыграли. К ним можно вернуться кнопкой «назад»") { Prefs.setQueue(r.copy(later = it == 1)) }
-        if (r.after != QueueRules.ONWARD) Choice("Поставил следующими несколько", listOf("Новый первым", "По порядку"), if (r.inTurn) 1 else 0,
+        if (r.after != QueueRules.ONWARD) Rule("Поставил следующими несколько", listOf("Новый первым", "По порядку"), if (r.inTurn) 1 else 0,
             if (r.inTurn) "Сыграют в том порядке, в каком ты их добавлял" else "Первым сыграет тот, что добавлен последним") { Prefs.setQueue(r.copy(inTurn = it == 1)) }
-        Choice("Трек уже есть в очереди", listOf("Переставить", "Сыграть дважды"), if (r.twice) 1 else 0,
+        Rule("Трек уже есть в очереди", listOf("Переставить", "Сыграть дважды"), if (r.twice) 1 else 0,
             if (r.twice) "Сыграет сейчас и ещё раз на своём месте. Прыжка к треку это не касается" else "Переедет и второй раз не повторится") { Prefs.setQueue(r.copy(twice = it == 1)) }
     }
 }
 
 @Composable
-private fun Choice(title: String, names: List<String>, picked: Int, about: String, onPick: (Int) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Rule(title: String, names: List<String>, picked: Int, about: String, onPick: (Int) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(title, style = MaterialTheme.typography.titleMedium)
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { names.forEachIndexed { i, name -> Pill(name, picked == i) { onPick(i) } } }
     Text(about, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)

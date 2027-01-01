@@ -1,8 +1,13 @@
 package icu.xperia.music.player
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
@@ -88,6 +93,22 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.getBooleanExtra(SHOW, false) == true) showAtOnce()
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    /** Запустили из фона: Android требует уведомление сразу, даже если музыка ещё не пошла. Дальше его ведёт Media3. */
+    private fun showAtOnce() {
+        val channel = DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID
+        getSystemService(NotificationManager::class.java).run {
+            if (getNotificationChannel(channel) == null) createNotificationChannel(NotificationChannel(channel, "Музыка", NotificationManager.IMPORTANCE_LOW))
+        }
+        val note = Notification.Builder(this, channel).setSmallIcon(AppIcon.current.value.shape.small).setContentTitle("Включаю музыку").build()
+        runCatching { startForeground(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID, note) }
+        Handler(Looper.getMainLooper()).postDelayed({ if (session != null && !Playback.player.playWhenReady) stopForeground(STOP_FOREGROUND_REMOVE) }, 3_000)
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (!Playback.player.playWhenReady || Playback.player.mediaItemCount == 0) stopSelf()
     }
@@ -100,8 +121,9 @@ class PlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 
-    private companion object {
-        val SHUFFLE = SessionCommand("icu.xperia.music.SHUFFLE", Bundle.EMPTY)
-        val REPEAT = SessionCommand("icu.xperia.music.REPEAT", Bundle.EMPTY)
+    companion object {
+        const val SHOW = "show"
+        private val SHUFFLE = SessionCommand("icu.xperia.music.SHUFFLE", Bundle.EMPTY)
+        private val REPEAT = SessionCommand("icu.xperia.music.REPEAT", Bundle.EMPTY)
     }
 }

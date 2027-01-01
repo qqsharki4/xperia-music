@@ -122,14 +122,14 @@ fun seedOf(color: Color): Seed {
 }
 
 /** Чёрная тема: фон гаснет совсем, карточки остаются едва заметными. */
-private fun black(s: ColorScheme) = s.copy(
+internal fun black(s: ColorScheme) = s.copy(
     background = Color.Black, surface = Color.Black, surfaceDim = Color.Black, surfaceContainerLowest = Color.Black, surfaceContainerLow = lerp(Color.Black, s.surfaceContainerLow, 0.6f),
     surfaceContainer = lerp(Color.Black, s.surfaceContainer, 0.8f), surfaceContainerHigh = lerp(Color.Black, s.surfaceContainerHigh, 0.9f),
 )
 
 fun seedColor(seed: Seed): Color = tone(40, seed.chroma, seed.hue)
 
-private fun scheme(seed: Seed, dark: Boolean): ColorScheme {
+internal fun scheme(seed: Seed, dark: Boolean): ColorScheme {
     val h = seed.hue
     val p = seed.chroma; val s = seed.chroma * 0.4f; val t = seed.chroma * 0.75f; val n = seed.chroma * 0.12f; val v = seed.chroma * 0.2f
     val h3 = h + 1.05f

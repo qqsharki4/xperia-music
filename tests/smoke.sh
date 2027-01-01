@@ -11,9 +11,9 @@ adb shell wm size 1080x2340; adb shell wm density 420
 adb shell svc wifi disable; adb shell svc data disable
 adb install -r "$1" || fail "установка"
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
-# PART=screens: вход, плагин и вид всех экранов. PART=live: жесты, музыка, шторка, плеер. Без PART идёт всё подряд
+# PART=widgets: виджеты на рабочем столе. PART=screens: вход, плагин и вид всех экранов. PART=live: жесты, музыка, шторка, плеер. Без PART идёт всё подряд
 PART=${PART:-all}
-if [ $PART != live ]; then
+if [ $PART = screens ] || [ $PART = all ]; then
 launch 12; shot 1_keys
 press() { read -r a b c d <<< "$(grep -oP "$1\".*?bounds=\"\K[^\"]+" "out/$2.xml" | head -1 | tr '][,' '   ')"; [ -n "${d:-}" ] || fail "на входе нет «$1»"; adb shell input tap $(((a+c)/2)) $(((b+d)/2)); sleep 3; }
 grep -q 'Номер телефона' out/1_keys.xml || fail "вход начинается не с номера"
@@ -35,7 +35,7 @@ adb shell "mkdir -p $D/shared_prefs $D/files/plugins"
 adb push settings.xml plugins.xml $D/shared_prefs/ >/dev/null
 adb push tests/smoke_plugin.py $D/files/plugins/smoke.py >/dev/null
 adb shell "chown -R $U:$U $D/shared_prefs $D/files; restorecon -RF $D"
-if [ $PART != live ]; then
+if [ $PART = screens ] || [ $PART = all ]; then
 launch 25; shot 2_phone
 grep -q 'Номер телефона' out/2_phone.xml || fail "TDLib не дошёл до ввода номера"
 adb shell cat $D/files/plugins/smoke/settings.json | tee out/plugin.json | grep -q loaded || fail "плагин не загрузился"
@@ -66,6 +66,8 @@ cat > /tmp/wav.py <<'X'
 import wave,math,struct
 w=wave.open('demo.wav','wb'); w.setparams((1,2,22050,0,'NONE','')); w.writeframes(b''.join(struct.pack('<h',int(6000*math.sin(i*0.06))) for i in range(22050*90)))
 X
+if [ $PART = widgets ]; then . tests/smoke_widgets.sh; adb logcat -d > out/logcat.txt; echo "SMOKE OK $PART"; exit 0; fi
+
 # Только плавность: коммит с [lag] в описании
 if [ -n "${LAG:-}" ]; then
   python3 /tmp/wav.py; adb push demo.wav $D/files/demo.wav >/dev/null; . tests/lag.sh
@@ -75,7 +77,7 @@ if [ -n "${LAG:-}" ]; then
   adb install -r -d old/*.apk; measure old 820 142 1630; measure old2 820 142 1630
   adb logcat -d > out/logcat.txt; echo "SMOKE OK (только плавность)"; exit 0
 fi
-if [ $PART != live ]; then
+if [ $PART = screens ] || [ $PART = all ]; then
 for theme in yes no; do
   adb shell cmd uimode night $theme >/dev/null
   for s in 0 1 2 3 player queue lyrics albums playlists artists "layer:album/плёнка|лето в осаке" layer:playlist/2 "layer:artist/Лето в Осаке" layer:fill/3 layer:history layer:transfer layer:icon layer:look proxy plugins scan login:phone login:code login:password login:qr login:chats; do

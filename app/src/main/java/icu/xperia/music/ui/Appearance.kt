@@ -77,7 +77,7 @@ import icu.xperia.music.AppIcon
 import icu.xperia.music.player.Playback
 import kotlin.math.roundToInt
 
-private val HUES = listOf("Красный" to 25, "Оранжевый" to 55, "Жёлтый" to 95, "Зелёный" to 145, "Мятный" to 175, "Голубой" to 225, "Синий" to 262, "Фиолетовый" to 295, "Розовый" to 350, "Серый" to -1)
+internal val HUES = listOf("Красный" to 25, "Оранжевый" to 55, "Жёлтый" to 95, "Зелёный" to 145, "Мятный" to 175, "Голубой" to 225, "Синий" to 262, "Фиолетовый" to 295, "Розовый" to 350, "Серый" to -1)
 
 /** Настройки оформления. Сам экран и есть пример: он меняется вместе с ними. */
 @Composable
@@ -108,15 +108,7 @@ fun AppearanceScreen(open: (String) -> Unit, onBack: () -> Unit) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
                     HUES.forEach { (name, hue) -> Swatch(name, hue, Look.hue == hue) { Look.hue = hue } }
                 }
-                val rainbow = remember { Brush.horizontalGradient(List(25) { tone(62, 0.15f, Math.toRadians(it * 15.0).toFloat()) }) }
-                Text("Свой оттенок", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.titleSmall)
-                Box(contentAlignment = Alignment.Center) {
-                    Box(Modifier.fillMaxWidth().height(16.dp).clip(CircleShape).background(rainbow))
-                    Slider(
-                        Look.hue.coerceAtLeast(0).toFloat(), { Look.hue = it.roundToInt() }, Modifier.semantics { contentDescription = "Свой оттенок" }, valueRange = 0f..359f,
-                        colors = SliderDefaults.colors(thumbColor = c.onSurface, activeTrackColor = Color.Transparent, inactiveTrackColor = Color.Transparent),
-                    )
-                }
+                HueSlider(Look.hue) { Look.hue = it }
             }
         }
 
@@ -145,16 +137,29 @@ fun AppearanceScreen(open: (String) -> Unit, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Block(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
+internal fun HueSlider(hue: Int, onPick: (Int) -> Unit) {
+    val rainbow = remember { Brush.horizontalGradient(List(25) { tone(62, 0.15f, Math.toRadians(it * 15.0).toFloat()) }) }
+    Text("Свой оттенок", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.titleSmall)
+    Box(contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(16.dp).clip(CircleShape).background(rainbow))
+        Slider(
+            hue.coerceAtLeast(0).toFloat(), { onPick(it.roundToInt()) }, Modifier.semantics { contentDescription = "Свой оттенок" }, valueRange = 0f..359f,
+            colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.onSurface, activeTrackColor = Color.Transparent, inactiveTrackColor = Color.Transparent),
+        )
+    }
+}
+
+@Composable
+internal fun Block(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
     Column(modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(card(26)).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp), content = content)
 
 @Composable
-private fun SwitchRow(index: Int, count: Int, title: String, text: String, icon: ImageVector, on: Boolean, onChange: (Boolean) -> Unit) =
+internal fun SwitchRow(index: Int, count: Int, title: String, text: String, icon: ImageVector, on: Boolean, onChange: (Boolean) -> Unit) =
     GroupRow(index, count, title, text, onClick = { onChange(!on) }, leading = { Badge(icon) }, trailing = { Switch(on, onChange, Modifier.padding(end = 12.dp)) })
 
 /** Таблетки с текстом: выбранная вытягивается и заливается цветом. Можно нажать, а можно провести пальцем. */
 @Composable
-private fun Choice(options: List<String>, now: Int, modifier: Modifier = Modifier, onPick: (Int, Offset) -> Unit) {
+internal fun Choice(options: List<String>, now: Int, modifier: Modifier = Modifier, onPick: (Int, Offset) -> Unit) {
     val c = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     val pick by rememberUpdatedState(onPick)
@@ -192,7 +197,7 @@ private fun Choice(options: List<String>, now: Int, modifier: Modifier = Modifie
 
 /** Кружок с тем, что даст этот цвет: главный, спокойный и дополнительный. */
 @Composable
-private fun Swatch(name: String, hue: Int, on: Boolean, onClick: () -> Unit) {
+internal fun Swatch(name: String, hue: Int, on: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val dark = isDark()
     val seed = ownSeed(hue)

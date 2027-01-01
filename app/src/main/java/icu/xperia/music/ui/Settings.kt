@@ -1,6 +1,8 @@
 package icu.xperia.music.ui
 
+import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,7 +96,9 @@ fun SettingsScreen(open: (String) -> Unit) {
         Row(3, 5, "Перенос статистики", "Max Music Stats и другой телефон", Icons.Rounded.SyncAlt) { open("transfer") }
         Row(4, 5, "Очередь", "Что играет после «Играть следующим»", Icons.AutoMirrored.Rounded.QueueMusic) { dialog = "queue" }
         Heading("Вид")
-        Row(0, 1, "Оформление", "Тема, цвета, иконка, карточки, фон плеера", Icons.Rounded.Palette) { open("look") }
+        Row(0, 3, "Оформление", "Тема, цвета, иконка, карточки, фон плеера", Icons.Rounded.Palette) { open("look") }
+        Row(1, 3, "Главная", "Какие блоки стоят над списком треков", Icons.Rounded.DashboardCustomize) { open("home") }
+        Row(2, 3, "Виджеты", "Плеер и статистика на рабочем столе", Icons.Rounded.Widgets) { open("widgets") }
         Heading("Связь и память")
         Row(0, 3, "Прокси", "Только для «${account.label}»", Icons.Rounded.VpnKey) { open("proxy") }
         Row(1, 3, "Очистить скачанное", cache, Icons.Rounded.CleaningServices) { dialog = "cache" }

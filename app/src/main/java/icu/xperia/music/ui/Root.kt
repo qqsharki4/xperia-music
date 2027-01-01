@@ -7,6 +7,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.material3.LoadingIndicator
 import kotlinx.coroutines.Dispatchers
 import icu.xperia.music.tg.human
+import icu.xperia.music.MainActivity
+import icu.xperia.music.widget.WidgetScreen
+import icu.xperia.music.widget.WidgetsScreen
 import icu.xperia.music.data.Shelf
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarDuration
@@ -238,6 +241,16 @@ private fun Home() {
             }
         }
     }
+    LaunchedEffect(Unit) {
+        MainActivity.door.collect { where ->
+            if (where == null) return@collect
+            MainActivity.door.value = null
+            when (where) {
+                "player" -> playerOpen = true
+                "search", "stats" -> { playerOpen = false; stack = emptyList(); tab = (if (where == "search") Tab.Search else Tab.Stats).ordinal }
+            }
+        }
+    }
     LaunchedEffect(PluginUi.asked) { PluginUi.asked?.let { PluginUi.asked = null; playerOpen = false; open(it) } }
     LaunchedEffect(Unit) { Accounts.backToSettings = false; Playback.restore() }
     // Вкладка, с которой ушли, помнит поиск, прокрутку и выбранный раздел
@@ -302,6 +315,9 @@ private fun Home() {
                                     "history" -> HistoryScreen(close)
                                     "transfer" -> TransferScreen(close)
                                     "icon" -> IconScreen(close)
+                                    "home" -> HomeEditor(close)
+                                    "widgets" -> WidgetsScreen(open, close)
+                                    "widget" -> WidgetScreen(value.substringBefore('/'), value.substringAfter('/', "").toIntOrNull(), close)
                                     "look" -> AppearanceScreen(open, close)
                                 }
                             }

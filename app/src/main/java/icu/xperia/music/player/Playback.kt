@@ -126,6 +126,22 @@ object Playback {
     private var keeping: Job? = null
     private var ticking: Job? = null
     private var restored = false
+    private var restoring: Job? = null
+
+    /** Ждёт, пока вернётся сохранённая очередь. */
+    suspend fun ready() = withContext(Dispatchers.Main) { restore(); restoring?.join() }
+
+    val position: Long get() = demoPosition ?: if (state.value.track == null) 0 else player.currentPosition
+
+    /** Ближайшие треки в том порядке, в каком они сыграют, с местами в очереди. */
+    fun upcoming(count: Int): List<Pair<Int, Track>> {
+        val s = state.value
+        if (s.track == null) return emptyList()
+        if (demoPosition != null) return s.queue.withIndex().drop(s.index + 1).take(count).map { it.index to it.value }
+        val at = player.currentMediaItemIndex
+        val line = if (player.shuffleModeEnabled) order().let { it.drop(it.indexOf(at) + 1) } else (at + 1 until player.mediaItemCount).toList()
+        return line.take(count).mapNotNull { i -> player.getMediaItemAt(i).track?.let { i to it } }
+    }
 
     private fun keepQueue() {
         keeping?.cancel()
@@ -147,7 +163,7 @@ object Playback {
     fun restore() {
         if (restored || Demo.on && Demo.screen != "resume") return
         restored = true
-        App.scope.launch(Dispatchers.Main) {
+        restoring = App.scope.launch(Dispatchers.Main) {
             val saved = Resume.load() ?: return@launch
             if (player.mediaItemCount > 0) return@launch // уже успели что-то включить
             state.update { it.copy(source = saved.source, origin = saved.origin) }
@@ -388,7 +404,9 @@ object Playback {
     }
 
     private fun startService() {
-        // Из фона (кнопка на наушниках) Android может отказать, но тогда служба уже работает
-        runCatching { App.instance.startService(Intent(App.instance, PlaybackService::class.java)) }
+        val service = Intent(App.instance, PlaybackService::class.java)
+        // Из фона Android может отказать. Если нажали на виджет, он разрешит службу с уведомлением, а если на наушники, служба уже работает
+        runCatching { App.instance.startService(service) }
+            .onFailure { runCatching { App.instance.startForegroundService(service.putExtra(PlaybackService.SHOW, true)) } }
     }
 }

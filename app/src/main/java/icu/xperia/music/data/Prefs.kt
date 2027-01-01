@@ -29,10 +29,16 @@ object Prefs {
         queue.value = rules
     }
 
+    /** Блоки главной в том порядке, в каком они стоят. */
+    val home = MutableStateFlow(HomeBlock.start)
+
+    fun setHome(blocks: List<HomeBlock>) { p.edit { putString("home", HomeBlock.write(blocks)) }; home.value = blocks }
+
     fun init(context: Context) {
         p = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         botName.value = p.getString("bot", DEFAULT_BOT)!!
         fill.value = p.getInt("fill", 1)
+        home.value = HomeBlock.read(p.getString("home", "")!!)
         queue.value = QueueRules(p.getInt("queue_after", 0), p.getBoolean("queue_later", false), p.getBoolean("queue_in_turn", false), p.getBoolean("queue_twice", false))
     }
 

@@ -34,6 +34,7 @@ object Look {
             if (value == state.intValue) return
             state.intValue = value
             p.edit { putInt(key, value) }
+            icu.xperia.music.widget.Widgets.refresh() // они тоже могут быть в цветах приложения
         }
     }
 

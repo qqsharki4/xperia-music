@@ -25,6 +25,13 @@ class App : Application() {
         Library.init()
         PluginHost.init()
         Demo.init()
+        icu.xperia.music.widget.Widgets.init()
+    }
+
+    /** Сменилась тема или размер шрифта: виджеты рисуем заново. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        icu.xperia.music.widget.Widgets.refresh()
     }
 
     /** Падения пишем в файл: на телефоне без компьютера иначе не узнать, что сломалось. */

@@ -3,7 +3,9 @@ package icu.xperia.music
 import android.Manifest
 import android.annotation.SuppressLint
 import android.os.Build
+import android.content.Intent
 import android.os.Bundle
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -24,8 +26,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         PluginBridge.attach(this)
         if (Build.VERSION.SDK_INT >= 33 && savedInstanceState == null) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (savedInstanceState == null) knock(intent)
         setContent { AppTheme { Root() } }
         if (Demo.screen == "back") demoBack()
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); knock(intent) }
+
+    private fun knock(intent: Intent?) { intent?.getStringExtra(DOOR)?.let { door.value = it } }
+
+    companion object {
+        const val DOOR = "door"
+
+        /** Что открыть по нажатию на виджет: app, player, search или stats. */
+        val door = MutableStateFlow<String?>(null)
     }
 
     /** Для проверки на эмуляторе: те же сигналы, что Android шлёт при жесте от края, с остановкой посередине. */

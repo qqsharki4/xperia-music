@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
@@ -43,6 +44,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import icu.xperia.music.Demo
 import icu.xperia.music.data.Album
 import icu.xperia.music.data.AlbumTag
+import icu.xperia.music.data.Prefs
 import icu.xperia.music.data.Shelf
 import icu.xperia.music.data.Track
 import icu.xperia.music.player.Playback
@@ -81,6 +84,8 @@ fun LibraryScreen() {
     val scan by Shelf.scan.collectAsState()
     val scanError by Shelf.scanError.collectAsState()
     val open = LocalOpen.current
+    val blocks by Prefs.home.collectAsState()
+    var luck by rememberSaveable { mutableIntStateOf((System.currentTimeMillis() % 100_000).toInt()) }
     val toast = LocalToast.current
     val c = MaterialTheme.colorScheme
     if (chat != 0L && account.chats.none { it.id == chat }) chat = 0L
@@ -102,6 +107,7 @@ fun LibraryScreen() {
         }
     }
 
+    val pool = rememberBlockTracks(blocks, all, lists, luck)
     PullToRefreshBox(loading, Library::refresh, Modifier.fillMaxSize().imePadding()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottom.current)) {
             // Пустое место всё равно занимает точку: иначе список считает его уехавшим вверх, и появившаяся карточка не видна
@@ -109,7 +115,7 @@ fun LibraryScreen() {
             item {
                 Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp)) {
                     // Несколько чатов: название открывает выбор, какой показывать
-                    Box {
+                    Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) {
                         Row(if (account.chats.size > 1) Modifier.bouncy(card(16)) { choosing = true } else Modifier, verticalAlignment = Alignment.CenterVertically) {
                             Text(title, Modifier.weight(1f, false), style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (account.chats.size > 1) Icon(Icons.Rounded.KeyboardArrowDown, "Выбрать чат", Modifier.padding(start = 6.dp).size(32.dp), c.primary)
@@ -119,6 +125,7 @@ fun LibraryScreen() {
                             account.chats.forEach { m -> Item(m.title, selected = chat == m.id) { chat = m.id; choosing = false } }
                         } }
                     }
+                    IconButton({ open("home") }) { Icon(Icons.Rounded.DashboardCustomize, "Настроить главную", tint = c.onSurfaceVariant) } }
                     Text("${plural(all.size, "трек", "трека", "треков")} · ${hours(all.sumOf { it.durationSec * 1000L })}", Modifier.padding(top = 4.dp),
                         style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant)
                     ConnectionLine(Modifier.padding(top = 4.dp))
@@ -143,28 +150,8 @@ fun LibraryScreen() {
             // Над полем ничего не должно меняться при вводе, иначе оно теряет фокус и клавиатура закрывается
             if (all.isNotEmpty()) item(key = "search") { SearchField(filter, "Найти в моей музыке", Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { filter = it } }
             if (words.isNotEmpty()) item { Spacer(Modifier.height(12.dp)) }
-            if (all.isNotEmpty() && words.isEmpty()) item {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
-                    Tile(Icons.Rounded.Shuffle, "Вперемешку", Modifier.weight(1.4f), strong = true, enabled = shown.isNotEmpty()) { Playback.shuffleAll(shown, origin) }
-                    Tile(Icons.Rounded.PlayArrow, "Подряд", Modifier.weight(1f), enabled = shown.isNotEmpty()) {
-                        Playback.player.shuffleModeEnabled = false
-                        Playback.play(shown, 0, origin)
-                    }
-                }
-            }
-            if (all.size > 6 && words.isEmpty()) {
-                item { Heading("Недавно добавлено") }
-                item {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        itemsIndexed(all.take(12), key = { _, t -> t.key }) { i, t ->
-                            Column(Modifier.width(148.dp).bouncy(card(26)) { Playback.tap(all, i, origin) }) {
-                                Cover(t, card(26), Modifier.size(148.dp), size = CARD)
-                                Text(t.title, Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(t.artist, Modifier.padding(horizontal = 6.dp).padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
+            if (all.isNotEmpty() && words.isEmpty()) blocks.filter { it.on }.forEach { b ->
+                item(key = "block " + b.kind.id) { Box(Modifier.animateItem()) { BlockView(b, all, origin, pool[b.kind].orEmpty(), lists, who) { luck++ } } }
             }
             if (all.isNotEmpty() && words.isEmpty()) item { Heading("Все треки") }
             if (all.isEmpty() && !loading && error == null) item {

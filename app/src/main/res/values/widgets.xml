@@ -1,0 +1,10 @@
+<resources>
+    <string name="widget_player">Плеер</string>
+    <string name="widget_player_about">Размер любой, вид настраивается</string>
+    <string name="widget_cover">Обложка</string>
+    <string name="widget_cover_about">Обложка в любой форме</string>
+    <string name="widget_stats">Статистика</string>
+    <string name="widget_stats_about">Сколько ты слушал и серия дней</string>
+    <string name="widget_mixes">Быстрый запуск</string>
+    <string name="widget_mixes_about">Плейлисты и перемешивание</string>
+</resources>
