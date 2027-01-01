@@ -1,4 +1,4 @@
-"""API плагинов Xperia Music. Описание и примеры: PLUGINS.md в репозитории."""
+"""API плагинов Omut. Описание и примеры: PLUGINS.md в репозитории."""
 import json
 import os
 import threading
@@ -291,7 +291,7 @@ class Plugin:
 
     def request(self, method, url, json_data=None, headers=None, timeout=15):
         """HTTP-запрос. Возвращает разобранный JSON или текст. Код 400+ это urllib.error.HTTPError."""
-        headers = {"User-Agent": "XperiaMusic-plugin/%d" % API_VERSION, **(headers or {})}
+        headers = {"User-Agent": "Omut-plugin/%d" % API_VERSION, **(headers or {})}
         body = None
         if json_data is not None:
             body = json.dumps(json_data, ensure_ascii=False).encode("utf-8")

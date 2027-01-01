@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Плавность текста: старый APK против нового на одном и том же экране. Вызывается из smoke.sh, если рядом лежит old/*.apk
-P=icu.xperia.music; D=/data/data/$P
+P=icu.xperia.omut; D=/data/data/$P
 python3 - <<'X'
 import json
 W="слово за словом течёт строка и не спотыкается".split(); L=[]
@@ -12,7 +12,7 @@ adb push lag.json $D/files/lyrics/u1.v2.json >/dev/null
 measure() { # имя, x и y кнопки текста
   U=$(adb shell stat -c %u $D | tr -d '\r')
   adb shell "echo play > $D/files/demo_screen.txt; chown -R $U:$U $D/files $D/databases; restorecon -RF $D"
-  adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 9
+  adb shell am force-stop $P; adb shell am start -W -n $P/icu.xperia.music.MainActivity >/dev/null; sleep 9
   adb shell input tap 400 "$4"; sleep 3; adb shell input tap "$2" "$3"; sleep 4
   adb shell dumpsys gfxinfo $P reset >/dev/null; sleep 12
   adb shell dumpsys gfxinfo $P > "out/gfx_$1.txt"; adb exec-out screencap -p > "out/lag_$1.png"

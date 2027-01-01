@@ -105,7 +105,7 @@ fun SettingsScreen(open: (String) -> Unit) {
         Row(1, 4, "Полный перенос", "Аккаунты, настройки и статистика в одном файле", Icons.Rounded.MoveUp) { open("move") }
         Row(2, 4, "Очистить скачанное", cache, Icons.Rounded.CleaningServices) { dialog = "cache" }
         Row(3, 4, "Выйти из аккаунта", account.label, Icons.AutoMirrored.Rounded.Logout) { dialog = "logout" }
-        Text("Xperia Music ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.padding(20.dp),
+        Text("Omut ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.padding(20.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 

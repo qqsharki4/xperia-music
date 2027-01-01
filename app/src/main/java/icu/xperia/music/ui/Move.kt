@@ -65,7 +65,7 @@ fun MoveScreen(canSave: Boolean, onBack: () -> Unit) {
     }
     if (saving) PasswordDialog("Придумай пароль", "Без него файл не открыть, восстановить пароль нельзя.", "Дальше", 8, { saving = false }) {
         saving = false; password = it
-        create.launch("xperia-music-${LocalDate.now()}.xmfull")
+        create.launch("omut-${LocalDate.now()}.xmfull")
     }
     file?.let { uri ->
         PasswordDialog("Пароль от файла", if (canSave) "Аккаунты и настройки, которые здесь сейчас, заменятся теми, что в файле." else "Приложение перезапустится уже со всеми твоими данными.", "Загрузить", 1, { file = null }) {

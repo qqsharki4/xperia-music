@@ -147,5 +147,5 @@ fun Context.openLink(url: String) {
 }
 
 fun Context.copy(text: String) {
-    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Xperia Music", text))
+    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Omut", text))
 }

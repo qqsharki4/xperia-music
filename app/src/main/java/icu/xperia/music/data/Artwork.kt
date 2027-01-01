@@ -77,7 +77,7 @@ object ArtworkWeb {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 8_000
         c.readTimeout = 10_000
-        c.setRequestProperty("User-Agent", "XperiaMusic")
+        c.setRequestProperty("User-Agent", "Omut")
         try {
             if (c.responseCode != 200) throw IOException("${c.url.host} ответил ${c.responseCode}")
             return c.inputStream.use { it.readBytes() }

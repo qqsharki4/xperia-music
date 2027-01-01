@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Плагины на эмуляторе: перехват функций (сборка под x86_64) и места в интерфейсе. Скриншоты в out/
 set -u
-P=icu.xperia.music; D=/data/data/$P; mkdir -p out
+P=icu.xperia.omut; D=/data/data/$P; mkdir -p out
 fail() { echo "SMOKE FAIL: $1"; adb logcat -d > out/logcat.txt; adb exec-out screencap -p > out/fail.png; adb shell "cat $D/files/crash.txt" 2>/dev/null; grep -E "AndroidRuntime|FATAL|SIGSEGV|SIGABRT|DEBUG   |python" out/logcat.txt | head -60; exit 1; }
 shot() { adb exec-out screencap -p > "out/$1.png"; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml > "out/$1.xml"; }
-launch() { adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep "$1"; adb shell pidof $P >/dev/null || fail "процесс умер"; adb shell "test -e $D/files/crash.txt" && fail "crash.txt"; }
+launch() { adb shell am force-stop $P; adb shell am start -W -n $P/icu.xperia.music.MainActivity >/dev/null; sleep "$1"; adb shell pidof $P >/dev/null || fail "процесс умер"; adb shell "test -e $D/files/crash.txt" && fail "crash.txt"; }
 own() { adb shell "chown -R $U:$U $D/shared_prefs $D/files $D/databases; restorecon -RF $D"; }
 screen() { adb shell am force-stop $P; adb shell "echo '$1' > $D/files/demo_screen.txt"; own; }
 BAD=0; miss() { echo "SMOKE MISS: $1"; BAD=1; } # не останавливает проверку, чтобы за раз увидеть все ошибки
@@ -62,7 +62,7 @@ screen layer:plugin/vinyl/collection; launch 12; shot 7_collection
 # Дважды упали сразу после запуска: третий раз без плагинов
 printf 'import os\nfrom xmusic import Plugin\nclass Bad(Plugin):\n    id = "bad"\n    def on_load(self): os.abort()\n' > bad.py
 adb push bad.py $D/files/plugins/bad.py >/dev/null; plugins bad; screen 0
-for i in 1 2; do adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 9; adb shell pidof $P >/dev/null && miss "плагин должен был уронить приложение"; done
+for i in 1 2; do adb shell am start -W -n $P/icu.xperia.music.MainActivity >/dev/null; sleep 9; adb shell pidof $P >/dev/null && miss "плагин должен был уронить приложение"; done
 launch 9; shot 8_safe; has 'Плагины отключены' 8_safe
 [ $BAD = 0 ] || fail "см. SMOKE MISS выше"
 adb logcat -d > out/logcat.txt; echo "SMOKE OK plugins"

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Запуск APK на эмуляторе без сети: старт, TDLib, Python-плагин. Скриншоты в out/
 set -u
-P=icu.xperia.music; D=/data/data/$P; mkdir -p out
+P=icu.xperia.omut; D=/data/data/$P; mkdir -p out
 fail() { echo "SMOKE FAIL: $1"; adb logcat -d > out/logcat.txt; adb exec-out screencap -p > out/fail.png; adb shell "cat $D/files/crash.txt" 2>/dev/null; grep -E "AndroidRuntime|FATAL|UnsatisfiedLink|SIGSEGV|SIGABRT|DEBUG   " out/logcat.txt | head -60; exit 1; }
 shot() { adb exec-out screencap -p > "out/$1.png"; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml > "out/$1.xml"; }
-launch() { adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep "$1"; adb shell pidof $P >/dev/null || fail "процесс умер"; adb shell "test -e $D/files/crash.txt" && fail "crash.txt"; }
+launch() { adb shell am force-stop $P; adb shell am start -W -n $P/icu.xperia.music.MainActivity >/dev/null; sleep "$1"; adb shell pidof $P >/dev/null || fail "процесс умер"; adb shell "test -e $D/files/crash.txt" && fail "crash.txt"; }
 
 adb root >/dev/null; sleep 3; adb wait-for-device
 adb shell wm size 1080x2340; adb shell wm density 420
@@ -153,7 +153,7 @@ grep -qE 'android.largeIcon=Icon' out/notification.txt || fail "в уведом�
 tap() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > "out/$2.xml"
   read -r a b c d <<< "$(grep -oP "text=\"$1\".*?bounds=\"\K[^\"]+" "out/$2.xml" | head -1 | tr '][,' '   ')"; [ -n "${d:-}" ] || fail "не нашёл «$1»"; adb shell input tap $(((a+c)/2)) $(((b+d)/2)); }
 playing() { adb shell dumpsys media_session | grep -A25 "package=$P" | grep -m1 -oE 'state=(PLAYING|PAUSED)'; }
-adb shell cmd statusbar collapse; adb shell am start -n $P/.MainActivity >/dev/null; sleep 3
+adb shell cmd statusbar collapse; adb shell am start -n $P/icu.xperia.music.MainActivity >/dev/null; sleep 3
 tap 'Найти в моей музыке' list; sleep 2; adb shell input text n; sleep 2; adb shell input text eon; sleep 2
 adb exec-out screencap -p > out/typing.png
 tap 'Neon Rain' typing
@@ -165,7 +165,7 @@ tap 'Neon Rain' typing3; sleep 2; [ "$(playing)" = state=PLAYING ] || fail "тр
 adb shell input keyevent KEYCODE_MEDIA_NEXT; sleep 2
 now=$(adb shell dumpsys media_session | grep -A40 "package=$P" | grep -m1 -oP 'description=\K[^,]+'); [ -n "$now" ] && [ "$now" != "Neon Rain" ] || fail "после поиска в очереди один трек: $now"
 # Свернули и вернулись: клавиатура сама не вылезает
-adb shell input keyevent HOME; sleep 2; adb shell am start -n $P/.MainActivity >/dev/null; sleep 3
+adb shell input keyevent HOME; sleep 2; adb shell am start -n $P/icu.xperia.music.MainActivity >/dev/null; sleep 3
 adb exec-out screencap -p > out/return.png
 adb shell dumpsys input_method | grep -q 'mInputShown=true' && fail "после возврата открылась клавиатура"
 
@@ -189,21 +189,21 @@ for x in 25 60 1020 1055; do adb shell input tap $x $y; sleep 1; done; adb exec-
 
 # Выбор иконки: лаунчер получает другую, приложение при этом не закрывается
 entry() { adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $P | tail -1 | tr -d '\r'; }
-[ "$(entry)" = "$P/.IconFunnel" ] || fail "иконка по умолчанию не та: $(entry)"
+[ "$(entry)" = "$P/icu.xperia.music.IconFunnel" ] || fail "иконка по умолчанию не та: $(entry)"
 desc Настройки; adb shell input swipe 540 1500 540 900 600; sleep 2; tap 'Оформление' settings; sleep 3
 tap 'Чёрная' look; adb exec-out screencap -p > out/look_curtain.png; sleep 2; adb exec-out screencap -p > out/look_black.png; tap 'Динамические цвета' look2; sleep 2; adb exec-out screencap -p > out/look_own.png
 adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > out/look3.xml; grep -q 'Мятный' out/look3.xml || fail "не открылся выбор своего цвета"
 adb shell input swipe 540 1700 540 500 500; sleep 2; adb exec-out screencap -p > out/look_down.png; adb shell input swipe 540 1700 540 300 400; sleep 2; adb exec-out screencap -p > out/look_end.png
 tap 'Вернуть как было' look4; sleep 2; adb shell input swipe 540 600 540 2000 200; sleep 2; adb exec-out screencap -p > out/look_reset.png
 tap 'Иконка приложения' look5; sleep 3; adb exec-out screencap -p > out/icons.png
-tap Смерч icons; sleep 3; [ "$(entry)" = "$P/.IconTornado" ] || fail "иконка не сменилась: $(entry)"
+tap Смерч icons; sleep 3; [ "$(entry)" = "$P/icu.xperia.music.IconTornado" ] || fail "иконка не сменилась: $(entry)"
 tap Cyberpunk icons2; sleep 4; adb exec-out screencap -p > out/icons2.png
-[ "$(entry)" = "$P/.IconTornadoCyberpunk" ] || fail "стиль иконки не сменился: $(entry)"
+[ "$(entry)" = "$P/icu.xperia.music.IconTornadoCyberpunk" ] || fail "стиль иконки не сменился: $(entry)"
 [ "$(adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep -c "$P/")" = 1 ] || fail "у приложения не один значок"
 adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q 'Стиль' || fail "приложение закрылось при смене иконки"
 adb shell input swipe 540 1500 540 500 500; sleep 3; adb exec-out screencap -p > out/icons3.png
 adb shell input keyevent HOME; sleep 2; adb shell input swipe 540 1900 540 500 300; sleep 3; adb exec-out screencap -p > out/launcher.png; adb shell input keyevent HOME; sleep 1
-adb shell am start -W -n $P/.IconTornadoCyberpunk | grep -q 'Status: ok' || fail "новая иконка не открывает приложение"; sleep 2; adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 2; desc Музыка
+adb shell am start -W -n $P/icu.xperia.music.IconTornadoCyberpunk | grep -q 'Status: ok' || fail "новая иконка не открывает приложение"; sleep 2; adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 2; desc Музыка
 
 # «Добавить аккаунт» и назад: снова настройки, а не главная
 desc Настройки; adb shell input swipe 540 700 540 1800 200; sleep 2; adb exec-out screencap -p > out/add0.png; tap 'Добавить аккаунт' add; sleep 9; seen0() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -q "$1"; }

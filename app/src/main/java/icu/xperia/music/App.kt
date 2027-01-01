@@ -42,7 +42,7 @@ class App : Application() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching {
-                crashFile.writeText("Xperia Music ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), " +
+                crashFile.writeText("Omut ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), " +
                     "Android ${android.os.Build.VERSION.RELEASE}, ${android.os.Build.MODEL}\n" + error.stackTraceToString())
             }
             previous?.uncaughtException(thread, error)

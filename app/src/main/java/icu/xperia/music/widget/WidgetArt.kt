@@ -138,7 +138,7 @@ class WidgetArt(private val kind: WidgetKind, private val look: WidgetLook, priv
             look.tap == 2 -> "toggle"
             look.tap == 1 || kind == WidgetKind.Mixes -> "open/app"
             else -> "open/player"
-        }, "Xperia Music")
+        }, "Omut")
         when (kind) {
             WidgetKind.Player -> if (look.layout == 1) poster() else if (look.layout == 2 && w >= 200) tiles() else card()
             WidgetKind.Cover -> picture(RectF(0f, 0f, w, h))

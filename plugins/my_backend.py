@@ -6,7 +6,7 @@ class MyBackend(Plugin):
     id = "my_backend"
     name = "Свой бэкенд"
     version = "1.0"
-    author = "Xperia Music"
+    author = "Omut"
     description = "Шлёт каждый дослушанный трек POST-запросом на твой адрес"
 
     settings = [

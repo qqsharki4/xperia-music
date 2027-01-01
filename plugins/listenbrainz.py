@@ -8,7 +8,7 @@ class ListenBrainz(Plugin):
     id = "listenbrainz"
     name = "ListenBrainz"
     version = "1.0"
-    author = "Xperia Music"
+    author = "Omut"
     description = "Отправляет прослушанное в твой профиль listenbrainz.org"
 
     settings = [
@@ -20,7 +20,7 @@ class ListenBrainz(Plugin):
         return {"Authorization": "Token " + self.get("token")}
 
     def _meta(self, track):
-        info = {"media_player": "Xperia Music", "duration": track.duration}
+        info = {"media_player": "Omut", "duration": track.duration}
         return {"artist_name": track.artist, "track_name": track.title, "additional_info": info}
 
     def on_start(self, track):

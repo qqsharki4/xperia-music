@@ -44,7 +44,7 @@ jobs:
           "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
           ls -l app/build/outputs/apk/release/
       - uses: actions/upload-artifact@v4
-        with: { name: XperiaMusic-arm64, path: app/build/outputs/apk/release/*.apk }
+        with: { name: Omut-arm64, path: app/build/outputs/apk/release/*.apk }
       # Отвечают ли базы текстов. Чужие серверы могут лежать, поэтому сборку это не роняет
       - continue-on-error: true
         run: LIVE_LYRICS=1 ./gradlew :app:testReleaseUnitTest --tests '*LyricsTest.live' --tests '*ArtworkTest.live' -i | grep -E 'LIVE|FAILED|BUILD'
@@ -58,8 +58,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: XperiaMusic-arm64, path: apk }
+        with: { name: Omut-arm64, path: apk }
       - run: gh run download 52085673820 -n XperiaMusic-arm64 -D old || true # прошлая сборка, чтобы сравнить плавность
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+      - run: gh release download xperia-music-last -D last # прога со старым именем, чтобы проверить переезд с неё
+        if: matrix.part == 'move'
         env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
       - run: pip install --break-system-packages pillow
       - name: KVM

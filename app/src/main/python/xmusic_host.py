@@ -36,7 +36,7 @@ def inspect_source(source):
             raise ValueError("Нужен id: от 2 до 40 символов, строчные латинские буквы, цифры и _")
         info["name"] = info["name"] or info["id"]
         return json.dumps(info, ensure_ascii=False)
-    raise ValueError("Это не плагин Xperia Music: нет класса, унаследованного от Plugin")
+    raise ValueError("Это не плагин Omut: нет класса, унаследованного от Plugin")
 
 
 class _Runner:

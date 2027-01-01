@@ -15,7 +15,7 @@ android {
     namespace = "icu.xperia.music"
     compileSdk = 37
     defaultConfig {
-        applicationId = "icu.xperia.music"
+        applicationId = "icu.xperia.omut" // namespace прежний: к именам классов привязаны плагины
         minSdk = 26
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt() + 1_000_000

@@ -8,7 +8,7 @@ class Vinyl(Plugin):
     id = "vinyl"
     name = "Винил"
     version = "1.0"
-    author = "Xperia Music"
+    author = "Omut"
     description = "Плеер в виде пластинки и случайный трек на главной"
 
     settings = [
