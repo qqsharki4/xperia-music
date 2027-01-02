@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -72,6 +73,7 @@ import icu.xperia.music.data.Prefs
 import icu.xperia.music.data.QueueRules
 import icu.xperia.music.data.Shelf
 import icu.xperia.music.data.Track
+import icu.xperia.music.data.ArtistLook
 import icu.xperia.music.player.Playback
 import icu.xperia.music.plugins.PluginHost
 import icu.xperia.music.plugins.PluginUi
@@ -156,7 +158,7 @@ fun Mosaic(tracks: List<Track>, shape: Shape, modifier: Modifier, favorites: Boo
 @Composable
 private fun CollectionScreen(
     origin: String, title: String, subtitle: String, tracks: List<Track>, onBack: () -> Unit, cover: @Composable (Modifier) -> Unit,
-    actions: @Composable RowScope.() -> Unit = {}, onSubtitle: (() -> Unit)? = null, before: @Composable () -> Unit = {}, empty: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {}, onSubtitle: (() -> Unit)? = null, before: @Composable () -> Unit = {}, empty: @Composable () -> Unit = {}, after: @Composable () -> Unit = {},
     extra: @Composable (Int, Track, () -> Unit) -> Unit = { _, _, _ -> },
 ) {
     val c = MaterialTheme.colorScheme
@@ -186,6 +188,7 @@ private fun CollectionScreen(
         if (tracks.size > 6) item(key = "search") { SearchField(filter, "Найти здесь", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) { filter = it } }
         if (tracks.isNotEmpty() && shown.isEmpty()) item { Text("Ничего не нашлось", Modifier.padding(20.dp), color = c.onSurfaceVariant) }
         itemsIndexed(shown) { row, (i, t) -> TrackRow(t, row, shown.size, { Playback.tap(tracks, i, origin) }) { close -> TrackMenu(t, close) { extra(i, t, close) } } }
+        if (words.isEmpty()) item(key = "after") { after() }
     }
 }
 
@@ -211,7 +214,10 @@ fun ArtistScreen(name: String, onBack: () -> Unit) {
     val open = LocalOpen.current
     val who by Library.artists.collectAsState()
     val tracks = remember(library, name, who) { library.distinctBy { it.uniqueId }.filter { who.has(name, it.artist, it.title) } }
-    val albums = remember(tracks, tags) { Shelf.albums(tracks, tags) }
+    val look by Prefs.artist.collectAsState()
+    val albums = remember(tracks, tags, look.order) { look.sort(Shelf.albums(tracks, tags), tracks) }
+    var tuning by rememberSaveable { mutableStateOf(false) }
+    val visible = albums.isNotEmpty() && look.style != ArtistLook.HIDDEN
     val listened by produceState("", name, who) {
         value = withContext(Dispatchers.IO) {
             val p = History.since(0).filter { who.has(name, it.artist, it.title) }
@@ -219,14 +225,16 @@ fun ArtistScreen(name: String, onBack: () -> Unit) {
         }
     }
     CollectionScreen("artist/$name", name, summary(tracks) + listened, tracks, onBack, { m -> Mosaic(tracks, RoundedCornerShape(percent = 50), m) },
+        actions = { if (albums.isNotEmpty()) Round(Icons.Rounded.Tune, "Вид альбомов", false) { tuning = true } },
         before = {
-            if (albums.isNotEmpty()) Column {
-                Heading("Альбомы")
-                albums.chunked(2).forEach { AlbumPair(it, open) }
+            if (visible && !look.below) Column {
+                ArtistAlbums(albums, look, open)
                 Heading("Все треки")
             }
         },
+        after = { if (visible && look.below) ArtistAlbums(albums, look, open) },
         empty = { Text("В твоей музыке этого исполнителя сейчас нет", Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center) })
+    if (tuning) ArtistSettings { tuning = false }
 }
 
 @Composable

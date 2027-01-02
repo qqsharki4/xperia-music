@@ -67,7 +67,7 @@ cat > /tmp/wav.py <<'X'
 import wave,math,struct
 w=wave.open('demo.wav','wb'); w.setparams((1,2,22050,0,'NONE','')); w.writeframes(b''.join(struct.pack('<h',int(6000*math.sin(i*0.06))) for i in range(22050*90)))
 X
-if [ $PART = widgets ] || [ $PART = move ]; then . tests/smoke_$PART.sh; adb logcat -d > out/logcat.txt; echo "SMOKE OK $PART"; exit 0; fi
+if [ $PART = widgets ] || [ $PART = move ] || [ $PART = artist ]; then . tests/smoke_$PART.sh; adb logcat -d > out/logcat.txt; echo "SMOKE OK $PART"; exit 0; fi
 
 # Только плавность: коммит с [lag] в описании
 if [ -n "${LAG:-}" ]; then

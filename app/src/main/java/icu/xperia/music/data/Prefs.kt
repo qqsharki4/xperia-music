@@ -34,11 +34,20 @@ object Prefs {
 
     fun setHome(blocks: List<HomeBlock>) { p.edit { putString("home", HomeBlock.write(blocks)) }; home.value = blocks }
 
+    /** Альбомы на странице исполнителя. */
+    val artist = MutableStateFlow(ArtistLook())
+
+    fun setArtist(look: ArtistLook) {
+        p.edit { putInt("artist_style", look.style); putInt("artist_order", look.order); putBoolean("artist_below", look.below) }
+        artist.value = look
+    }
+
     fun init(context: Context) {
         p = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         botName.value = p.getString("bot", DEFAULT_BOT)!!
         fill.value = p.getInt("fill", 1)
         home.value = HomeBlock.read(p.getString("home", "")!!)
+        artist.value = ArtistLook(p.getInt("artist_style", 0), p.getInt("artist_order", 0), p.getBoolean("artist_below", false))
         queue.value = QueueRules(p.getInt("queue_after", 0), p.getBoolean("queue_later", false), p.getBoolean("queue_in_turn", false), p.getBoolean("queue_twice", false))
     }
 

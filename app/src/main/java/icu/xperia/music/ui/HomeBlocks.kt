@@ -67,7 +67,7 @@ internal fun rememberBlockTracks(blocks: List<HomeBlock>, all: List<Track>, list
 }
 
 /** Одна карточка блока: трек, плейлист или исполнитель. */
-private class Piece(val key: String, val title: String, val text: String, val active: Boolean, val cover: @Composable (Shape, Modifier) -> Unit, val onClick: () -> Unit)
+internal class Piece(val key: String, val title: String, val text: String, val active: Boolean, val cover: @Composable (Shape, Modifier) -> Unit, val onClick: () -> Unit)
 
 @Composable
 internal fun BlockView(b: HomeBlock, all: List<Track>, origin: String, found: List<Track>?, lists: List<Playlist>, who: Artists, reroll: () -> Unit) {
@@ -121,7 +121,7 @@ internal fun BlockView(b: HomeBlock, all: List<Track>, origin: String, found: Li
 }
 
 @Composable
-private fun Square(p: Piece, side: androidx.compose.ui.unit.Dp, round: Boolean) {
+internal fun Square(p: Piece, side: androidx.compose.ui.unit.Dp, round: Boolean) {
     val c = MaterialTheme.colorScheme
     val large = side > 120.dp
     val shape = card(if (large) 26 else 20)

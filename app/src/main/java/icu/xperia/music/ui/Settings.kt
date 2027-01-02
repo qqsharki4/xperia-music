@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.SyncAlt
@@ -97,9 +98,10 @@ fun SettingsScreen(open: (String) -> Unit) {
         Row(3, 5, "Перенос статистики", "Max Music Stats и другой телефон", Icons.Rounded.SyncAlt) { open("transfer") }
         Row(4, 5, "Очередь", "Что играет после «Играть следующим»", Icons.AutoMirrored.Rounded.QueueMusic) { dialog = "queue" }
         Heading("Вид")
-        Row(0, 3, "Оформление", "Тема, цвета, иконка, карточки, фон плеера", Icons.Rounded.Palette) { open("look") }
-        Row(1, 3, "Главная", "Какие блоки стоят над списком треков", Icons.Rounded.DashboardCustomize) { open("home") }
-        Row(2, 3, "Виджеты", "Плеер и статистика на рабочем столе", Icons.Rounded.Widgets) { open("widgets") }
+        Row(0, 4, "Оформление", "Тема, цвета, иконка, карточки, фон плеера", Icons.Rounded.Palette) { open("look") }
+        Row(1, 4, "Главная", "Какие блоки стоят над списком треков", Icons.Rounded.DashboardCustomize) { open("home") }
+        Row(2, 4, "Страница исполнителя", "Как показывать альбомы", Icons.Rounded.Person) { dialog = "artist" }
+        Row(3, 4, "Виджеты", "Плеер и статистика на рабочем столе", Icons.Rounded.Widgets) { open("widgets") }
         Heading("Связь и память")
         Row(0, 4, "Прокси", "Только для «${account.label}»", Icons.Rounded.VpnKey) { open("proxy") }
         Row(1, 4, "Полный перенос", "Аккаунты, настройки и статистика в одном файле", Icons.Rounded.MoveUp) { open("move") }
@@ -111,6 +113,7 @@ fun SettingsScreen(open: (String) -> Unit) {
 
     when (dialog) {
         "queue" -> QueueSettings { dialog = "" }
+        "artist" -> ArtistSettings { dialog = "" }
         "bot" -> {
             var name by remember { mutableStateOf(bot) }
             AlertDialog(

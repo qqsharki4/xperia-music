@@ -43,7 +43,7 @@ fun QueueSettings(onClose: () -> Unit) = ModalBottomSheet(onClose, sheetState = 
 }
 
 @Composable
-private fun Rule(title: String, names: List<String>, picked: Int, about: String, onPick: (Int) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun Rule(title: String, names: List<String>, picked: Int, about: String, onPick: (Int) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(title, style = MaterialTheme.typography.titleMedium)
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { names.forEachIndexed { i, name -> Pill(name, picked == i) { onPick(i) } } }
     Text(about, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)

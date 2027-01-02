@@ -54,7 +54,7 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { part: [screens, live, widgets, move] } } # части проверки идут одновременно
+    strategy: { fail-fast: false, matrix: { part: [screens, live, widgets, move, artist] } } # части проверки идут одновременно
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
