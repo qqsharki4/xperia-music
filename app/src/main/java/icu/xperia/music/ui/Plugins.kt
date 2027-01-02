@@ -96,7 +96,7 @@ fun PluginsScreen(openId: String?, onOpen: (String) -> Unit, onBack: () -> Unit)
                 error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
                 if (list.isEmpty()) {
                     Text("Плагин это файл .py. Он может добавить свои кнопки и экраны, нарисовать другой плеер, перекрасить приложение или отправлять на твой сервер то, что играет.", Modifier.padding(16.dp))
-                    TextButton({ context.openLink("https://github.com/qqsharki4/xperia-music/blob/main/PLUGINS.md") }, Modifier.padding(horizontal = 8.dp)) {
+                    TextButton({ context.openLink("https://github.com/qqsharki4/omut/blob/main/PLUGINS.md") }, Modifier.padding(horizontal = 8.dp)) {
                         Text("Как написать свой и готовые примеры")
                     }
                 }
